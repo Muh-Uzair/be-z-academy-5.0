@@ -189,3 +189,10 @@ Summary
 - Unknown errors are logged and converted to a safe 500 `error` response.
 
 If any specific example responses or additional error types should be added (for example third-party service errors, JWT errors, or custom domain errors), reply with which error type to document and example scenarios and those will be included.
+
+Email-backed transactions
+-------------------------
+
+Student signup, OTP resend, password-reset OTP, and admin verification-status updates use MongoDB transactions. The database changes are committed only after the email send succeeds. Transaction failures return an `AppError` identifying the failed step and its error reason; email delivery failures use HTTP 502 and abort the database transaction.
+
+MongoDB transactions require a replica set or sharded cluster. A standalone MongoDB deployment will reject these requests. Email is an external side effect and cannot itself be rolled back: if delivery succeeds but the later database commit fails, the email may already have reached its recipient.

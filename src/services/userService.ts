@@ -1,4 +1,4 @@
-import { HydratedDocument, PipelineStage } from "mongoose";
+import { HydratedDocument, PipelineStage, type ClientSession } from "mongoose";
 import { randomUUID } from "crypto";
 import UserModel, { Role, UserType } from "../models/userModel";
 import AppError from "../utils/appError";
@@ -26,6 +26,7 @@ import {
   USER_AVATAR_S3_FOLDER,
   USER_MAX_AVATAR_SIZE_IN_BYTES,
 } from "../constants/userConstant";
+import { withMongoTransaction } from "../utils/mongoTransaction";
 
 // Projection used for both the current-user response and the instructor
 // list, so no endpoint ever exposes password/otp/stripe internals by default.
@@ -285,6 +286,7 @@ export { USER_PUBLIC_PROJECTION };
 export const updateUserService = async (
   id: string,
   updateData: Record<string, unknown>,
+  session?: ClientSession,
 ): Promise<HydratedDocument<PublicUserFields>> => {
   // Step 1: Apply the update, restricted to the same public projection as
   // every other user-facing read, since only `password` has `select: false`
@@ -292,6 +294,7 @@ export const updateUserService = async (
   const updatedUser = await UserModel.findByIdAndUpdate(id, updateData, {
     new: true,
     runValidators: true,
+    session,
   }).select(USER_PUBLIC_PROJECTION);
 
   // Step 2: Ensure the user existed
@@ -352,35 +355,40 @@ export const updateUserVerificationService = async (
   role: Role,
   body: UpdateUserVerificationBody,
 ): Promise<PublicUser> => {
-  // Step 1: Ensure the user exists and has the expected role
-  const user = await UserModel.findOne({ _id: id, role });
-  if (!user) {
-    throw new AppError(404, `${role} not found`);
-  }
+  return withMongoTransaction(async (session, setStep) => {
+    setStep("finding the user for verification update");
+    const user = await UserModel.findOne({ _id: id, role }).session(session);
+    if (!user) {
+      throw new AppError(404, `${role} not found`);
+    }
 
-  // Step 2: Guard against redundant verify/unverify calls
-  if (user.isVerified === body.isVerified) {
-    const message = body.isVerified
-      ? `${user.role} is already verified`
-      : `${user.role} is already unverified`;
-    throw new AppError(400, message);
-  }
+    if (user.isVerified === body.isVerified) {
+      const message = body.isVerified
+        ? `${user.role} is already verified`
+        : `${user.role} is already unverified`;
+      throw new AppError(400, message);
+    }
 
-  // Step 3: Update the user, tracking the rejection timestamp when rejecting
-  const updatedUser = await updateUserService(id, {
-    ...body,
-    ...(body.isVerified ? {} : { lastVerificationRejectedAt: new Date() }),
+    setStep("updating the user's verification status");
+    const updatedUser = await updateUserService(
+      id,
+      {
+        ...body,
+        ...(body.isVerified ? {} : { lastVerificationRejectedAt: new Date() }),
+      },
+      session,
+    );
+
+    setStep("sending the verification status email");
+    await sendVerificationStatusEmail({
+      email: updatedUser.email,
+      fullName: updatedUser.fullName,
+      isVerified: body.isVerified,
+      rejectionReason: body.verificationRejectionReason,
+    });
+
+    return formatUserAvatarUrl(updatedUser);
   });
-
-  // Step 4: Notify the user by email
-  await sendVerificationStatusEmail({
-    email: updatedUser.email,
-    fullName: updatedUser.fullName,
-    isVerified: body.isVerified,
-    rejectionReason: body.verificationRejectionReason,
-  });
-
-  return formatUserAvatarUrl(updatedUser);
 };
 
 // FUNCTION

@@ -1,5 +1,18 @@
 import transporter from "../lib/mailer";
 import { env } from "../lib/env";
+import AppError from "./appError";
+
+const sendEmail = async (
+  emailType: string,
+  send: () => Promise<unknown>,
+): Promise<void> => {
+  try {
+    await send();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new AppError(502, `Failed to send ${emailType}: ${reason}`);
+  }
+};
 
 export const sendOtpEmail = async (options: {
   email: string;
@@ -113,12 +126,14 @@ export const sendOtpEmail = async (options: {
 </html>
   `;
 
-  await transporter.sendMail({
-    from: `zAcademy <${env.EMAIL_FROM}>`,
-    to: options.email,
-    subject: "🔐 Your zAcademy verification code",
-    html,
-  });
+  await sendEmail("OTP email", () =>
+    transporter.sendMail({
+      from: `zAcademy <${env.EMAIL_FROM}>`,
+      to: options.email,
+      subject: "🔐 Your zAcademy verification code",
+      html,
+    }),
+  );
 };
 
 export const sendVerificationStatusEmail = async (options: {
@@ -190,13 +205,15 @@ export const sendVerificationStatusEmail = async (options: {
 </html>
   `;
 
-  await transporter.sendMail({
-    from: `zAcademy <${env.EMAIL_FROM}>`,
-    to: options.email,
-    subject: options.isVerified
-      ? "✅ Your zAcademy account is verified"
-      : "Your zAcademy account verification status",
-    html,
-  });
+  await sendEmail("verification status email", () =>
+    transporter.sendMail({
+      from: `zAcademy <${env.EMAIL_FROM}>`,
+      to: options.email,
+      subject: options.isVerified
+        ? "✅ Your zAcademy account is verified"
+        : "Your zAcademy account verification status",
+      html,
+    }),
+  );
 };
 

@@ -17,6 +17,7 @@ import {
 } from "../utils/jwt";
 import { USER_PUBLIC_PROJECTION } from "./userService";
 import { getPublicS3Url } from "./s3Service";
+import { withMongoTransaction } from "../utils/mongoTransaction";
 
 // FUNCTION
 export const signupService = async (body: SignupBody): Promise<null> => {
@@ -46,22 +47,38 @@ export const signupService = async (body: SignupBody): Promise<null> => {
   // Step 5: Calculate OTP expiry (10 minutes from now)
   const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
 
-  // Step 6: Create user
-  await UserModel.create({
-    ...body,
-    password: hashedPassword,
-    otp,
-    otpExpires,
-  });
+  return withMongoTransaction(async (session, setStep) => {
+    // Recheck inside the transaction to handle concurrent signup requests.
+    setStep("checking whether the signup email is already registered");
+    const concurrentUser = await UserModel.findOne({
+      email: body.email,
+    }).session(session);
+    if (concurrentUser) {
+      throw new AppError(400, "Email already in use");
+    }
 
-  // Step 7: Send OTP via email
-  await sendOtpEmail({
-    email: body.email,
-    otp,
-    fullName: body.fullName,
-  });
+    setStep("creating the student account");
+    await UserModel.create(
+      [
+        {
+          ...body,
+          password: hashedPassword,
+          otp,
+          otpExpires,
+        },
+      ],
+      { session },
+    );
 
-  return null;
+    setStep("sending the signup verification OTP email");
+    await sendOtpEmail({
+      email: body.email,
+      otp,
+      fullName: body.fullName,
+    });
+
+    return null;
+  });
 };
 
 // FUNCTION
@@ -98,36 +115,34 @@ export const verifyOtpService = async (body: VerifyOtpBody): Promise<null> => {
 
 // FUNCTION
 export const resendOtpService = async (body: ResendOtpBody): Promise<null> => {
-  // Step 1: Find user by email
-  const user = await UserModel.findOne({ email: body.email });
-  if (!user) {
-    throw new AppError(404, "User not found");
-  }
+  return withMongoTransaction(async (session, setStep) => {
+    setStep("finding the account for OTP resend");
+    const user = await UserModel.findOne({ email: body.email }).session(session);
+    if (!user) {
+      throw new AppError(404, "User not found");
+    }
 
-  // Step 2: Check if already verified
-  if (user.isVerified) {
-    throw new AppError(400, "Account is already verified");
-  }
+    if (user.isVerified) {
+      throw new AppError(400, "Account is already verified");
+    }
 
-  // Step 3: Generate 6-digit random OTP
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
 
-  // Step 4: Calculate OTP expiry (10 minutes from now)
-  const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+    setStep("saving the replacement OTP");
+    user.otp = otp;
+    user.otpExpires = otpExpires;
+    await user.save({ session });
 
-  // Step 5: Update user
-  user.otp = otp;
-  user.otpExpires = otpExpires;
-  await user.save();
+    setStep("sending the replacement OTP email");
+    await sendOtpEmail({
+      email: user.email,
+      otp,
+      fullName: user.fullName,
+    });
 
-  // Step 6: Send OTP via email
-  await sendOtpEmail({
-    email: user.email,
-    otp,
-    fullName: user.fullName,
+    return null;
   });
-
-  return null;
 };
 
 // FUNCTION
@@ -201,31 +216,30 @@ export const signinService = async (
 export const forgetPasswordService = async (
   body: ForgetPasswordBody,
 ): Promise<null> => {
-  // Step 1: Find user by email
-  const user = await UserModel.findOne({ email: body.email });
-  if (!user) {
-    throw new AppError(404, "User not found");
-  }
+  return withMongoTransaction(async (session, setStep) => {
+    setStep("finding the account for password reset");
+    const user = await UserModel.findOne({ email: body.email }).session(session);
+    if (!user) {
+      throw new AppError(404, "User not found");
+    }
 
-  // Step 2: Generate 6-digit random OTP
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
 
-  // Step 3: Calculate OTP expiry (10 minutes from now)
-  const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+    setStep("saving the password-reset OTP");
+    user.otp = otp;
+    user.otpExpires = otpExpires;
+    await user.save({ session });
 
-  // Step 4: Update user
-  user.otp = otp;
-  user.otpExpires = otpExpires;
-  await user.save();
+    setStep("sending the password-reset OTP email");
+    await sendOtpEmail({
+      email: user.email,
+      otp,
+      fullName: user.fullName,
+    });
 
-  // Step 5: Send OTP via email
-  await sendOtpEmail({
-    email: user.email,
-    otp,
-    fullName: user.fullName,
+    return null;
   });
-
-  return null;
 };
 
 // FUNCTION
