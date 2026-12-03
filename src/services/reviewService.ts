@@ -18,7 +18,8 @@ import {
 } from "../utils/reviewUtil";
 import { recalculateCourseRatingStats } from "../utils/courseUtil";
 import { excludeUserFields, excludeCourseInternalFields } from "../utils/lookupProjections";
-import { formatUserAvatarUrl, PublicUser } from "./userService";
+import { formatUserAvatarUrl } from "../utils/userUtil";
+import type { PublicUser } from "../types/userType";
 
 // The joined course minus thumbnailKey/videoKey (its instructor/category
 // stay raw ids).

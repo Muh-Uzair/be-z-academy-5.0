@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { Types } from "mongoose";
+import type { UserType } from "../models/userModel";
 import {
   getInstructorsQuerySchema,
   getStudentsQuerySchema,
@@ -18,4 +20,27 @@ export type UpdateUserVerificationBody = z.infer<
 export type UpdateProfileBody = z.infer<typeof updateProfileSchema>;
 export type UserRoleQuery = z.infer<typeof userRoleQuerySchema>;
 export type UploadAvatarBody = z.infer<typeof uploadAvatarSchema>;
+
+export type PublicUserFields = Pick<
+  UserType,
+  | "fullName"
+  | "email"
+  | "role"
+  | "avatarKey"
+  | "bio"
+  | "highestEducation"
+  | "yearsOfExperience"
+  | "isVerified"
+  | "createdAt"
+  | "updatedAt"
+>;
+
+export type PublicUser = Omit<PublicUserFields, "avatarKey"> & {
+  _id: Types.ObjectId;
+  avatar: string | null;
+};
+
+export type UserDetails = PublicUser & { stripeOnboardingComplete?: boolean };
+export type InstructorListItem = PublicUser;
+export type StudentListItem = InstructorListItem;
 

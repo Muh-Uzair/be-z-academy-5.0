@@ -1,4 +1,9 @@
 import { z } from "zod";
+import type { Types } from "mongoose";
+import type { CategoryType } from "../models/categoryModel";
+import type { CourseType } from "../models/courseModel";
+import type { PublicUser } from "./userType";
+import type { IssueCourseCertificateResponseData } from "../response-types/courseResponseTypes";
 import {
   courseIdParamsSchema,
   studentIdParamsSchema,
@@ -26,3 +31,46 @@ export type UploadCourseThumbnailBody = z.infer<
 export type UploadCourseVideoBody = z.infer<typeof uploadCourseVideoSchema>;
 export type GetCoursesQuery = z.infer<typeof getCoursesQuerySchema>;
 export type GetPublicCoursesQuery = z.infer<typeof getPublicCoursesQuerySchema>;
+
+export type CourseCategoryDetails = Omit<CategoryType, "imageKey"> & {
+  _id: Types.ObjectId;
+};
+
+export type CourseWithUrls = Omit<CourseType, "thumbnailKey" | "videoKey"> & {
+  _id: Types.ObjectId;
+  thumbnailUrl: string;
+  videoUrl: string;
+};
+
+export type CourseAggregateItem = Omit<
+  CourseType,
+  "thumbnailKey" | "videoKey" | "instructor" | "category"
+> & {
+  _id: Types.ObjectId;
+  thumbnailUrl: string;
+  instructorDetails: PublicUser;
+  categoryDetails: CourseCategoryDetails;
+};
+
+export type CourseWithVideoUrl = Omit<CourseAggregateItem, "videoKey"> & {
+  videoUrl: string;
+};
+
+export type PublicCourseAggregateItem = Omit<
+  CourseAggregateItem,
+  | "totalRevenueInstructor"
+  | "totalRevenueAdmin"
+  | "verificationRejectionReason"
+  | "lastVerificationRejectedAt"
+>;
+
+export type CourseCertificate = Omit<
+  IssueCourseCertificateResponseData,
+  "issuedAt" | "completedAt"
+> & {
+  issuedAt: Date;
+  completedAt: Date;
+};
+
+export type CourseRefundEligibility =
+  import("../response-types/courseResponseTypes").CourseRefundEligibility;

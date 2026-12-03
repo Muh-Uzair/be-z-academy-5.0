@@ -5,7 +5,7 @@ import UserModel, { Role } from "../models/userModel";
 import CourseModel from "../models/courseModel";
 import EnrollmentModel from "../models/enrollmentModel";
 import ReviewModel from "../models/reviewModel";
-import { formatUserAvatarUrl } from "./userService";
+import { formatUserAvatarUrl } from "../utils/userUtil";
 import { getPublicS3Url } from "./s3Service";
 import {
   DashboardPeriod,

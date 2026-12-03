@@ -8,7 +8,8 @@ import { GetTransactionsQuery } from "../types/transactionType";
 import { Pagination } from "../utils/sendResponse";
 import { verifyTransactionAccessOrThrow } from "../utils/transactionUtil";
 import { excludeUserFields, excludeCourseInternalFields } from "../utils/lookupProjections";
-import { formatUserAvatarUrl, PublicUser } from "./userService";
+import { formatUserAvatarUrl } from "../utils/userUtil";
+import type { PublicUser } from "../types/userType";
 
 // The joined course minus thumbnailKey/videoKey (its instructor/category stay
 // raw ids). For a deleted course this is the snapshot deleteCourseService

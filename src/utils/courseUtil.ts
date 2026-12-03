@@ -1,8 +1,19 @@
 import { randomUUID } from "crypto";
+import type { HydratedDocument, PipelineStage } from "mongoose";
 import { Types } from "mongoose";
 import CourseModel from "../models/courseModel";
 import ReviewModel from "../models/reviewModel";
 import AppError from "./appError";
+import { getPresignedGetUrlService } from "../services/s3Service";
+import { formatUserAvatarUrl } from "./userUtil";
+import { COURSE_LOOKUP_STAGES } from "../pipelines/coursePipeline";
+import type { CourseType } from "../models/courseModel";
+import type {
+  CourseAggregateItem,
+  CourseWithUrls,
+  CourseWithVideoUrl,
+  PublicCourseAggregateItem,
+} from "../types/courseType";
 
 export const buildSlug = (title: string): string => {
   const base = title
@@ -55,5 +66,54 @@ export const recalculateCourseRatingStats = async (
       },
     },
   );
+};
+
+export const withSignedVideoUrl = async (
+  course: HydratedDocument<CourseType> | CourseAggregateItem,
+): Promise<CourseWithUrls | CourseWithVideoUrl> => {
+  const isDocument =
+    typeof (course as HydratedDocument<CourseType>).toJSON === "function";
+  const plain = (
+    isDocument ? (course as HydratedDocument<CourseType>).toJSON() : course
+  ) as CourseType & Record<string, unknown>;
+
+  const videoKey =
+    (plain.videoKey as string) ?? (course as CourseType).videoKey;
+  const videoUrl = await getPresignedGetUrlService(videoKey);
+
+  const rest = { ...plain };
+  Reflect.deleteProperty(rest, "videoKey");
+
+  if (rest.instructorDetails) {
+    rest.instructorDetails = formatUserAvatarUrl(rest.instructorDetails);
+  }
+
+  return { ...rest, videoUrl } as unknown as CourseWithUrls;
+};
+
+export const findCourseWithLookups = async (
+  matchStage: Record<string, unknown>,
+  extraStages: PipelineStage[] = [],
+): Promise<CourseAggregateItem | undefined> => {
+  const [course] = await CourseModel.aggregate([
+    { $match: matchStage },
+    ...COURSE_LOOKUP_STAGES,
+    ...extraStages,
+  ]);
+
+  return course;
+};
+
+export const toPublicCourse = (
+  course: CourseAggregateItem,
+): PublicCourseAggregateItem => {
+  const rest = { ...course };
+  Reflect.deleteProperty(rest, "videoKey");
+
+  if (rest.instructorDetails) {
+    rest.instructorDetails = formatUserAvatarUrl(rest.instructorDetails) as any;
+  }
+
+  return rest as PublicCourseAggregateItem;
 };
 

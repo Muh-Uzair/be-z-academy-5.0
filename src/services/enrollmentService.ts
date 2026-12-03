@@ -11,7 +11,8 @@ import { verifyEnrollmentAccessOrThrow } from "../utils/enrollmentUtil";
 import { excludeUserFields } from "../utils/lookupProjections";
 import { ENROLLMENT_WATCH_COMPLETION_THRESHOLD_PERCENTAGE } from "../constants/enrollmentConstant";
 import { getPublicS3Url } from "./s3Service";
-import { formatUserAvatarUrl, PublicUser } from "./userService";
+import { formatUserAvatarUrl } from "../utils/userUtil";
+import type { PublicUser } from "../types/userType";
 
 // The joined course minus videoKey (its instructor/category stay raw ids),
 // with thumbnailKey swapped for its public URL by withCourseThumbnailUrl.

@@ -1,6 +1,6 @@
 import { HydratedDocument, PipelineStage, type ClientSession } from "mongoose";
 import { randomUUID } from "crypto";
-import UserModel, { Role, UserType } from "../models/userModel";
+import UserModel, { Role } from "../models/userModel";
 import AppError from "../utils/appError";
 import { verifyUserViewAccessOrThrow } from "../utils/userUtil";
 import { sendVerificationStatusEmail } from "../utils/email";
@@ -15,19 +15,26 @@ import {
   UpdateUserVerificationBody,
   UpdateProfileBody,
   UploadAvatarBody,
+  PublicUser,
+  PublicUserFields,
+  UserDetails,
+  InstructorListItem,
+  StudentListItem,
 } from "../types/userType";
 import {
   buildS3ObjectKey,
   getPresignedPostUrlService,
   deleteS3ObjectService,
-  getPublicS3Url,
 } from "./s3Service";
 import {
   USER_AVATAR_S3_FOLDER,
   USER_MAX_AVATAR_SIZE_IN_BYTES,
 } from "../constants/userConstant";
 import { withMongoTransaction } from "../utils/mongoTransaction";
-import { USER_PUBLIC_PROJECTION } from "../utils/userUtil";
+import {
+  USER_PUBLIC_PROJECTION,
+  formatUserAvatarUrl,
+} from "../utils/userUtil";
 
 // Same fields as USER_PUBLIC_PROJECTION, shaped as a $project stage. Applied
 // as the aggregation's default field list; a caller-supplied `projection`
@@ -38,53 +45,6 @@ const USER_LIST_PROJECTION: PipelineStage.Project = {
     {},
   ),
 };
-
-// Fields selected by USER_PUBLIC_PROJECTION (_id comes from the document).
-type PublicUserFields = Pick<
-  UserType,
-  | "fullName"
-  | "email"
-  | "role"
-  | "avatarKey"
-  | "bio"
-  | "highestEducation"
-  | "yearsOfExperience"
-  | "isVerified"
-  | "createdAt"
-  | "updatedAt"
->;
-
-// Shape of a user read with USER_PUBLIC_PROJECTION and passed through
-// formatUserAvatarUrl: a plain object where avatarKey is replaced by the
-// public avatar URL.
-export type PublicUser = Omit<PublicUserFields, "avatarKey"> & {
-  _id: Types.ObjectId;
-  avatar: string | null;
-};
-
-// getUserDetailsService additionally selects stripeOnboardingComplete,
-// for instructors only.
-export type UserDetails = PublicUser & { stripeOnboardingComplete?: boolean };
-
-// List items use USER_LIST_PROJECTION (same fields as PublicUser). When the
-// client sends `projection`, only the requested fields are present, plus
-// `_id` and `avatar` (null unless `avatarKey` was projected).
-export type InstructorListItem = PublicUser;
-
-export const formatUserAvatarUrl = (user: any) => {
-  if (!user) return user;
-  
-  // If it's a mongoose document, convert to plain object
-  const plainUser = typeof user.toObject === "function" ? user.toObject() : user;
-
-  const { avatarKey, ...rest } = plainUser;
-  return {
-    ...rest,
-    avatar: avatarKey ? getPublicS3Url(avatarKey) : null,
-  };
-};
-
-export type StudentListItem = InstructorListItem;
 
 // FUNCTION
 export const getInstructorsService = async (

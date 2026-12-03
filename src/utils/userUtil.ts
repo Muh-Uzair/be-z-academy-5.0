@@ -1,5 +1,18 @@
 import AppError from "./appError";
 import { Role } from "../models/userModel";
+import { getPublicS3Url } from "../services/s3Service";
+
+export const formatUserAvatarUrl = (user: any) => {
+  if (!user) return user;
+
+  const plainUser = typeof user.toObject === "function" ? user.toObject() : user;
+  const { avatarKey, ...rest } = plainUser;
+
+  return {
+    ...rest,
+    avatar: avatarKey ? getPublicS3Url(avatarKey) : null,
+  };
+};
 
 export const USER_PUBLIC_PROJECTION =
   "_id fullName email role avatarKey bio highestEducation yearsOfExperience isVerified createdAt updatedAt";

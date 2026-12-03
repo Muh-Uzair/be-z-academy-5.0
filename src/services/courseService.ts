@@ -1,29 +1,21 @@
-import { HydratedDocument, PipelineStage, Types } from "mongoose";
+import { PipelineStage, Types } from "mongoose";
 import Stripe from "stripe";
 import { randomUUID } from "crypto";
-import CourseModel, { CourseType } from "../models/courseModel";
-import { CategoryType } from "../models/categoryModel";
+import CourseModel from "../models/courseModel";
 import UserModel, { Role } from "../models/userModel";
 import EnrollmentModel from "../models/enrollmentModel";
-import TransactionModel, { TransactionType } from "../models/transactionModel";
+import TransactionModel from "../models/transactionModel";
 import { stripe } from "../lib/stripe";
 import { env } from "../lib/env";
 import AppError from "../utils/appError";
 import APIFeatures from "../utils/apiFeatures";
 import {
   getPresignedPostUrlService,
-  getPresignedGetUrlService,
   deleteS3ObjectService,
   buildS3ObjectKey,
   getPublicS3Url,
 } from "./s3Service";
 import { ENROLLMENT_WATCH_COMPLETION_THRESHOLD_PERCENTAGE } from "../constants/enrollmentConstant";
-import { IssueCourseCertificateResponseData } from "../response-types/courseResponseTypes";
-import {
-  excludeUserFields,
-  excludeCategoryInternalFields,
-} from "../utils/lookupProjections";
-import { formatUserAvatarUrl, PublicUser } from "./userService";
 import { processRefundCleanupService } from "./stripeService";
 import {
   CreateCourseBody,
@@ -33,6 +25,12 @@ import {
   UploadCourseVideoBody,
   GetCoursesQuery,
   GetPublicCoursesQuery,
+  CourseWithUrls,
+  CourseAggregateItem,
+  PublicCourseAggregateItem,
+  CourseCertificate,
+  CourseRefundEligibility,
+  CourseWithVideoUrl,
 } from "../types/courseType";
 import { Pagination } from "../utils/sendResponse";
 import {
@@ -40,110 +38,21 @@ import {
   COURSE_MAX_IMAGE_SIZE_IN_BYTES,
   COURSE_THUMBNAIL_S3_FOLDER,
   COURSE_VIDEO_S3_FOLDER,
+  COURSE_REFUND_WINDOW_DAYS,
+  COURSE_REFUND_WATCH_PERCENTAGE_LIMIT,
 } from "../constants/courseConstant";
-import { buildSlug, getOwnedCourseOrThrow } from "../utils/courseUtil";
-
-// The category joined by COURSE_LOOKUP_STAGES, minus the excluded imageKey.
-type CourseCategoryDetails = Omit<CategoryType, "imageKey"> & {
-  _id: Types.ObjectId;
-};
-
-// Shape returned for a single course document (create/update/verification):
-// the schema's toJSON drops thumbnailKey/videoKey and adds the thumbnailUrl
-// virtual, then withSignedVideoUrl attaches the signed videoUrl.
-type CourseWithUrls = Omit<CourseType, "thumbnailKey" | "videoKey"> & {
-  _id: Types.ObjectId;
-  thumbnailUrl: string;
-  videoUrl: string;
-};
-
-// Shape of each course joined by COURSE_LOOKUP_STAGES, after the schema's
-// post-aggregate hook swaps thumbnailKey for thumbnailUrl and
-// formatUserAvatarUrl swaps the instructor's avatarKey for avatar.
-// instructorDetails/categoryDetails would only be missing if the referenced
-// user/category no longer existed, which the API never allows (users are
-// never deleted; a category with courses cannot be deleted).
-type CourseAggregateItem = Omit<
-  CourseType,
-  "thumbnailKey" | "videoKey" | "instructor" | "category"
-> & {
-  _id: Types.ObjectId;
-  thumbnailUrl: string;
-  instructorDetails: PublicUser;
-  categoryDetails: CourseCategoryDetails;
-};
-
-// Course item returned by the public endpoints: no signed videoUrl, and none
-// of the platform's financial totals or the admin's review notes.
-type PublicCourseAggregateItem = Omit<
-  CourseAggregateItem,
-  | "totalRevenueInstructor"
-  | "totalRevenueAdmin"
-  | "verificationRejectionReason"
-  | "lastVerificationRejectedAt"
->;
-
-// Same as the API's IssueCourseCertificateResponseData, except the dates are
-// still Date objects here (res.json serializes them to ISO strings).
-type CourseCertificate = Omit<
-  IssueCourseCertificateResponseData,
-  "issuedAt" | "completedAt"
-> & {
-  issuedAt: Date;
-  completedAt: Date;
-};
-
-const COURSE_LOOKUP_STAGES: PipelineStage[] = [
-  {
-    $lookup: {
-      from: "users",
-      localField: "instructor",
-      foreignField: "_id",
-      as: "instructorDetails",
-    },
-  },
-  {
-    $unwind: {
-      path: "$instructorDetails",
-      preserveNullAndEmptyArrays: true,
-    },
-  },
-  {
-    $lookup: {
-      from: "categories",
-      localField: "category",
-      foreignField: "_id",
-      as: "categoryDetails",
-    },
-  },
-  {
-    $unwind: {
-      path: "$categoryDetails",
-      preserveNullAndEmptyArrays: true,
-    },
-  },
-  {
-    $project: {
-      instructor: 0,
-      category: 0,
-      // $lookup bypasses Mongoose's schema-level select:false / toJSON
-      // transform, so the joined documents must be scrubbed explicitly here.
-      ...excludeUserFields("instructorDetails"),
-      ...excludeCategoryInternalFields("categoryDetails"),
-    },
-  },
-];
-
-// The public endpoints only list verified courses, so they must not expose
-// the platform's revenue totals or the admin's rejection notes.
-const PUBLIC_COURSE_EXCLUDE_STAGE: PipelineStage = {
-  $project: {
-    totalRevenueInstructor: 0,
-    totalRevenueAdmin: 0,
-    verificationRejectionReason: 0,
-    lastVerificationRejectedAt: 0,
-  },
-};
+import {
+  buildSlug,
+  findCourseWithLookups,
+  getOwnedCourseOrThrow,
+  toPublicCourse,
+  withSignedVideoUrl,
+} from "../utils/courseUtil";
+import {
+  COURSE_LOOKUP_STAGES,
+  PUBLIC_COURSE_EXCLUDE_STAGE,
+  PUBLIC_VERIFIED_COURSE_MATCH_STAGE,
+} from "../pipelines/coursePipeline";
 
 // FUNCTION
 export const createCoursePaymentIntentService = async (
@@ -302,41 +211,6 @@ export const createCoursePaymentIntentService = async (
   // Step 7: Return the client secret (and any other data the browser needs
   // to confirm the payment) to the controller
   return { clientSecret: paymentIntent.client_secret };
-};
-
-// FUNCTION
-// Accepts either a hydrated course document (create/details/update/verify)
-// or an already-joined aggregate list item, and returns the same shape back
-// with videoKey replaced by a freshly signed, time-limited videoUrl.
-const withSignedVideoUrl = async (
-  course: HydratedDocument<CourseType> | CourseAggregateItem,
-): Promise<
-  | CourseWithUrls
-  | (Omit<CourseAggregateItem, "videoKey"> & { videoUrl: string })
-> => {
-  // Step 1: Convert to a plain object (applies toJSON's thumbnailKey/videoKey cleanup)
-  const isDocument =
-    typeof (course as HydratedDocument<CourseType>).toJSON === "function";
-  const plain = (
-    isDocument ? (course as HydratedDocument<CourseType>).toJSON() : course
-  ) as CourseType & Record<string, unknown>;
-
-  // Step 2: Read the raw video key from whichever source still has it
-  const videoKey =
-    (plain.videoKey as string) ?? (course as CourseType).videoKey;
-
-  // Step 3: Sign a time-limited GET URL for the private video
-  const videoUrl = await getPresignedGetUrlService(videoKey);
-
-  // Step 4: Strip the raw key and attach the signed URL
-  const rest = { ...plain };
-  Reflect.deleteProperty(rest, "videoKey");
-
-  if (rest.instructorDetails) {
-    rest.instructorDetails = formatUserAvatarUrl(rest.instructorDetails);
-  }
-
-  return { ...rest, videoUrl } as unknown as CourseWithUrls;
 };
 
 // FUNCTION
@@ -593,8 +467,7 @@ export const getPublicCoursesService = async (
   pagination: Pagination;
 }> => {
   const matchStage: Record<string, unknown> = {
-    isVerified: true,
-    verificationRejectionReason: null,
+    ...PUBLIC_VERIFIED_COURSE_MATCH_STAGE.$match,
   };
 
   // Add range filters directly to the base match stage
@@ -636,16 +509,7 @@ export const getPublicCoursesService = async (
     .paginate()
     .exec();
 
-  const courses = (data as unknown as CourseAggregateItem[]).map((course) => {
-    const rest = { ...course };
-    Reflect.deleteProperty(rest, "videoKey");
-
-    if (rest.instructorDetails) {
-      rest.instructorDetails = formatUserAvatarUrl(rest.instructorDetails) as any;
-    }
-
-    return rest;
-  });
+  const courses = (data as unknown as CourseAggregateItem[]).map(toPublicCourse);
 
   return { courses, pagination };
 };
@@ -657,12 +521,7 @@ export const getFeaturedCoursesService = async (): Promise<
   PublicCourseAggregateItem[]
 > => {
   const courses = await CourseModel.aggregate([
-    {
-      $match: {
-        isVerified: true,
-        verificationRejectionReason: null,
-      },
-    },
+    PUBLIC_VERIFIED_COURSE_MATCH_STAGE,
     {
       $sort: {
         averageRating: -1,
@@ -678,18 +537,7 @@ export const getFeaturedCoursesService = async (): Promise<
   ]);
 
   const formattedCourses = (courses as unknown as CourseAggregateItem[]).map(
-    (course) => {
-      const rest = { ...course };
-      Reflect.deleteProperty(rest, "videoKey");
-
-      if (rest.instructorDetails) {
-        rest.instructorDetails = formatUserAvatarUrl(
-          rest.instructorDetails,
-        ) as any;
-      }
-
-      return rest;
-    },
+    toPublicCourse,
   );
 
   return formattedCourses;
@@ -702,12 +550,7 @@ export const getTrendingCoursesService = async (): Promise<
   PublicCourseAggregateItem[]
 > => {
   const courses = await CourseModel.aggregate([
-    {
-      $match: {
-        isVerified: true,
-        verificationRejectionReason: null,
-      },
-    },
+    PUBLIC_VERIFIED_COURSE_MATCH_STAGE,
     {
       $sort: {
         totalStudentsEnrolled: -1,
@@ -722,44 +565,17 @@ export const getTrendingCoursesService = async (): Promise<
   ]);
 
   const formattedCourses = (courses as unknown as CourseAggregateItem[]).map(
-    (course) => {
-      const rest = { ...course };
-      Reflect.deleteProperty(rest, "videoKey");
-
-      if (rest.instructorDetails) {
-        rest.instructorDetails = formatUserAvatarUrl(
-          rest.instructorDetails,
-        ) as any;
-      }
-
-      return rest;
-    },
+    toPublicCourse,
   );
 
   return formattedCourses;
 };
 
 // FUNCTION
-// Runs COURSE_LOOKUP_STAGES against the given $match, returning the single
-// joined course (or undefined if nothing matched).
-const findCourseWithLookups = async (
-  matchStage: Record<string, unknown>,
-  extraStages: PipelineStage[] = [],
-): Promise<CourseAggregateItem | undefined> => {
-  const [course] = await CourseModel.aggregate([
-    { $match: matchStage },
-    ...COURSE_LOOKUP_STAGES,
-    ...extraStages,
-  ]);
-
-  return course;
-};
-
-// FUNCTION
 export const getCourseDetailsService = async (
   id: string,
   user: { id: string; role: string },
-): Promise<Omit<CourseAggregateItem, "videoKey"> & { videoUrl: string }> => {
+): Promise<CourseWithVideoUrl> => {
   // Step 1: Admin — full details for any course, including the joined
   // instructorDetails/categoryDetails, no ownership restriction.
   if (user.role === Role.Admin) {
@@ -769,9 +585,7 @@ export const getCourseDetailsService = async (
       throw new AppError(404, "Course not found");
     }
 
-    return withSignedVideoUrl(course) as Promise<
-      Omit<CourseAggregateItem, "videoKey"> & { videoUrl: string }
-    >;
+    return withSignedVideoUrl(course) as Promise<CourseWithVideoUrl>;
   }
 
   // Step 2: Instructor — full details, but only for their own course
@@ -794,9 +608,7 @@ export const getCourseDetailsService = async (
       );
     }
 
-    return withSignedVideoUrl(course) as Promise<
-      Omit<CourseAggregateItem, "videoKey"> & { videoUrl: string }
-    >;
+    return withSignedVideoUrl(course) as Promise<CourseWithVideoUrl>;
   }
 
   // Step 3: Student — full details (including video), but only if enrolled
@@ -815,9 +627,7 @@ export const getCourseDetailsService = async (
     throw new AppError(404, "Course not found");
   }
 
-  return withSignedVideoUrl(course) as Promise<
-    Omit<CourseAggregateItem, "videoKey"> & { videoUrl: string }
-  >;
+  return withSignedVideoUrl(course) as Promise<CourseWithVideoUrl>;
 };
 
 // FUNCTION
@@ -829,8 +639,7 @@ export const getPublicCourseDetailsService = async (
   const course = await findCourseWithLookups(
     {
       _id: new Types.ObjectId(id),
-      isVerified: true,
-      verificationRejectionReason: null,
+      ...PUBLIC_VERIFIED_COURSE_MATCH_STAGE.$match,
     },
     [PUBLIC_COURSE_EXCLUDE_STAGE],
   );
@@ -839,14 +648,7 @@ export const getPublicCourseDetailsService = async (
     throw new AppError(404, "Course not found");
   }
 
-  const rest = { ...course };
-  Reflect.deleteProperty(rest, "videoKey");
-
-  if (rest.instructorDetails) {
-    rest.instructorDetails = formatUserAvatarUrl(rest.instructorDetails) as any;
-  }
-
-  return rest;
+  return toPublicCourse(course);
 };
 
 // FUNCTION
@@ -1016,18 +818,6 @@ export const deleteCourseService = async (
   return null;
 };
 
-const REFUND_WINDOW_DAYS = 7;
-const REFUND_WATCH_PERCENTAGE_LIMIT = 30;
-
-export interface CourseRefundEligibility {
-  eligible: boolean;
-  reason: string | null;
-  paymentStatus: TransactionType["paymentStatus"];
-  watchPercentage: number;
-  daysSincePurchase: number | null;
-  daysRemaining: number | null;
-}
-
 // FUNCTION
 // Read-only check reusing the same rules as requestCourseRefundService,
 // without claiming the transaction or calling Stripe — lets the frontend
@@ -1077,13 +867,13 @@ export const getCourseRefundEligibilityService = async (
     (now.getTime() - paidAt.getTime()) / (1000 * 60 * 60 * 24);
   const daysRemaining = Math.max(
     0,
-    Math.ceil(REFUND_WINDOW_DAYS - daysSincePurchase),
+    Math.ceil(COURSE_REFUND_WINDOW_DAYS - daysSincePurchase),
   );
 
-  if (daysSincePurchase > REFUND_WINDOW_DAYS) {
+  if (daysSincePurchase > COURSE_REFUND_WINDOW_DAYS) {
     return {
       eligible: false,
-      reason: `Refund window has expired. Refunds are only allowed within ${REFUND_WINDOW_DAYS} days of purchase`,
+      reason: `Refund window has expired. Refunds are only allowed within ${COURSE_REFUND_WINDOW_DAYS} days of purchase`,
       paymentStatus: transaction.paymentStatus,
       watchPercentage: enrollment.watchPercentage,
       daysSincePurchase,
@@ -1092,7 +882,7 @@ export const getCourseRefundEligibilityService = async (
   }
 
   // Step 5: Watch percentage limit
-  if (enrollment.watchPercentage > REFUND_WATCH_PERCENTAGE_LIMIT) {
+  if (enrollment.watchPercentage > COURSE_REFUND_WATCH_PERCENTAGE_LIMIT) {
     return {
       eligible: false,
       reason:
@@ -1155,15 +945,15 @@ export const requestCourseRefundService = async (
   const daysSincePurchase =
     (now.getTime() - paidAt.getTime()) / (1000 * 60 * 60 * 24);
 
-  if (daysSincePurchase > REFUND_WINDOW_DAYS) {
+  if (daysSincePurchase > COURSE_REFUND_WINDOW_DAYS) {
     throw new AppError(
       400,
-      `Refund window has expired. Refunds are only allowed within ${REFUND_WINDOW_DAYS} days of purchase`,
+      `Refund window has expired. Refunds are only allowed within ${COURSE_REFUND_WINDOW_DAYS} days of purchase`,
     );
   }
 
   // Step 5: Ensure the student hasn't watched too much of the course (>30%)
-  if (enrollment.watchPercentage > REFUND_WATCH_PERCENTAGE_LIMIT) {
+  if (enrollment.watchPercentage > COURSE_REFUND_WATCH_PERCENTAGE_LIMIT) {
     throw new AppError(
       400,
       "You have watched more than 30% of the course and are no longer eligible for a refund",
