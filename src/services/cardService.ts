@@ -3,37 +3,7 @@ import { stripe } from "../lib/stripe";
 import UserModel, { Role } from "../models/userModel";
 import AppError from "../utils/appError";
 import { SavedCard } from "../response-types/cardResponseTypes";
-
-// Helper to ensure a Stripe Customer exists for the student
-const getOrCreateStripeCustomer = async (
-  studentId: string,
-): Promise<string> => {
-  const student = await UserModel.findOne({
-    _id: studentId,
-    role: Role.Student,
-  });
-
-  if (!student) {
-    throw new AppError(404, "Student not found");
-  }
-
-  if (student.stripeCustomerId) {
-    return student.stripeCustomerId;
-  }
-
-  const customer = await stripe.customers.create({
-    email: student.email,
-    name: student.fullName,
-    metadata: {
-      userId: student._id.toString(),
-    },
-  });
-
-  student.stripeCustomerId = customer.id;
-  await student.save();
-
-  return customer.id;
-};
+import { getOrCreateStripeCustomer } from "../utils/cardUtil";
 
 // FUNCTION
 export const getSavedCardsService = async (
