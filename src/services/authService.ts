@@ -15,7 +15,7 @@ import {
   verifyRefreshToken,
 } from "../utils/jwt";
 import { USER_PUBLIC_PROJECTION } from "../utils/userUtil";
-import { getPublicS3Url } from "./s3Service";
+import { getPublicS3Url } from "../utils/s3Util";
 import { withMongoTransaction } from "../utils/mongoTransaction";
 import {
   createOtpExpiry,

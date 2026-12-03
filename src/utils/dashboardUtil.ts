@@ -5,7 +5,7 @@ import CourseModel from "../models/courseModel";
 import EnrollmentModel from "../models/enrollmentModel";
 import ReviewModel from "../models/reviewModel";
 import { formatUserAvatarUrl } from "./userUtil";
-import { getPublicS3Url } from "../services/s3Service";
+import { getPublicS3Url } from "./s3Util";
 import { DAYS_OF_WEEK, MONTHS_OF_YEAR } from "../constants/dashboardConstant";
 import {
   createPaidTransactionsTotalPipeline,

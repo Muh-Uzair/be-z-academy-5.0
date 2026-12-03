@@ -1,6 +1,6 @@
 import AppError from "./appError";
 import { Role } from "../models/userModel";
-import { getPublicS3Url } from "../services/s3Service";
+import { getPublicS3Url } from "./s3Util";
 
 export const formatUserAvatarUrl = (user: any) => {
   if (!user) return user;

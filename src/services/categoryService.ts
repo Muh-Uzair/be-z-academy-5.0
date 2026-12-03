@@ -7,8 +7,8 @@ import APIFeatures from "../utils/apiFeatures";
 import {
   getPresignedPostUrlService,
   deleteS3ObjectService,
-  buildS3ObjectKey,
 } from "./s3Service";
+import { buildS3ObjectKey } from "../utils/s3Util";
 import {
   formatCategoryWithImageUrl,
 } from "../utils/categoryUtil";

@@ -22,10 +22,10 @@ import {
   StudentListItem,
 } from "../types/userType";
 import {
-  buildS3ObjectKey,
   getPresignedPostUrlService,
   deleteS3ObjectService,
 } from "./s3Service";
+import { buildS3ObjectKey } from "../utils/s3Util";
 import {
   USER_AVATAR_S3_FOLDER,
   USER_MAX_AVATAR_SIZE_IN_BYTES,

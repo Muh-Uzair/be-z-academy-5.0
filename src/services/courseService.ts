@@ -12,9 +12,8 @@ import APIFeatures from "../utils/apiFeatures";
 import {
   getPresignedPostUrlService,
   deleteS3ObjectService,
-  buildS3ObjectKey,
-  getPublicS3Url,
 } from "./s3Service";
+import { buildS3ObjectKey, getPublicS3Url } from "../utils/s3Util";
 import { ENROLLMENT_WATCH_COMPLETION_THRESHOLD_PERCENTAGE } from "../constants/enrollmentConstant";
 import { processRefundCleanupService } from "./stripeService";
 import {

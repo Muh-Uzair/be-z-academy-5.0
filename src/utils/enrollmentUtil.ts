@@ -1,5 +1,5 @@
 import { Types } from "mongoose";
-import { getPublicS3Url } from "../services/s3Service";
+import { getPublicS3Url } from "./s3Util";
 import { formatUserAvatarUrl } from "./userUtil";
 import type {
   EnrollmentAggregateItem,

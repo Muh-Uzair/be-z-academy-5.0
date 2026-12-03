@@ -1,5 +1,5 @@
 import { model, models, Schema, type InferSchemaType } from "mongoose";
-import { getPublicS3Url } from "../services/s3Service";
+import { getPublicS3Url } from "../utils/s3Util";
 import {
   COURSE_TITLE_MIN_LENGTH,
   COURSE_TITLE_MAX_LENGTH,
