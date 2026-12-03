@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PublicUser } from "./userType";
 import {
   signupSchema,
   studentSignupSchema,
@@ -18,3 +19,13 @@ export type ResendOtpBody = z.infer<typeof resendOtpSchema>;
 export type SigninBody = z.infer<typeof signinSchema>;
 export type ForgetPasswordBody = z.infer<typeof forgetPasswordSchema>;
 export type ResetPasswordBody = z.infer<typeof resetPasswordSchema>;
+
+export type SigninUser = Omit<PublicUser, "_id"> & {
+  _id: string;
+};
+
+export type SigninResponse = {
+  accessToken: string;
+  refreshToken: string;
+  user: SigninUser;
+};

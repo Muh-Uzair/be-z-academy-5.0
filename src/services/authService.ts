@@ -3,6 +3,7 @@ import {
   VerifyOtpBody,
   ResendOtpBody,
   SigninBody,
+  SigninResponse,
   ForgetPasswordBody,
   ResetPasswordBody,
 } from "../types/authType";
@@ -15,14 +16,14 @@ import {
   verifyRefreshToken,
 } from "../utils/jwt";
 import { USER_PUBLIC_PROJECTION } from "../utils/userUtil";
-import { getPublicS3Url } from "../utils/s3Util";
 import { withMongoTransaction } from "../utils/mongoTransaction";
 import {
   createOtpExpiry,
+  formatSigninUser,
   generateOtp,
   hashPassword,
+  verifyPassword,
 } from "../utils/authUtil";
-import bcrypt from "bcryptjs";
 
 // FUNCTION
 export const signupService = async (body: SignupBody): Promise<null> => {
@@ -152,23 +153,7 @@ export const resendOtpService = async (body: ResendOtpBody): Promise<null> => {
 // FUNCTION
 export const signinService = async (
   body: SigninBody,
-): Promise<{
-  accessToken: string;
-  refreshToken: string;
-  user: {
-    _id: string;
-    fullName: string;
-    email: string;
-    role: "admin" | "instructor" | "student";
-    avatar: string | null;
-    bio: string;
-    highestEducation: string;
-    yearsOfExperience: number;
-    isVerified: boolean;
-    createdAt: Date;
-    updatedAt: Date;
-  };
-}> => {
+): Promise<SigninResponse> => {
   // Step 1: Find user by email (select password explicitly; public fields via projection)
   const user = await UserModel.findOne({ email: body.email }).select(
     `+password ${USER_PUBLIC_PROJECTION}`,
@@ -178,7 +163,7 @@ export const signinService = async (
   }
 
   // Step 2: Check password
-  const isPasswordCorrect = await bcrypt.compare(body.password, user.password);
+  const isPasswordCorrect = await verifyPassword(body.password, user.password);
   if (!isPasswordCorrect) {
     throw new AppError(401, "Invalid email or password");
   }
@@ -200,19 +185,7 @@ export const signinService = async (
   return {
     accessToken,
     refreshToken,
-    user: {
-      _id: user._id.toString(),
-      fullName: user.fullName,
-      email: user.email,
-      role: user.role,
-      avatar: user.avatarKey ? getPublicS3Url(user.avatarKey) : null,
-      bio: user.bio,
-      highestEducation: user.highestEducation,
-      yearsOfExperience: user.yearsOfExperience,
-      isVerified: user.isVerified,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-    },
+    user: formatSigninUser(user),
   };
 };
 

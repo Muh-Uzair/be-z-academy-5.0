@@ -1,9 +1,13 @@
-import Stripe from "stripe";
 import { stripe } from "../lib/stripe";
 import UserModel, { Role } from "../models/userModel";
 import AppError from "../utils/appError";
 import { SavedCard } from "../response-types/cardResponseTypes";
-import { getOrCreateStripeCustomer } from "../utils/cardUtil";
+import {
+  formatSavedCards,
+  getOrCreateStripeCustomer,
+  getPaymentMethodForCustomerOrThrow,
+  getStudentStripeCustomerIdOrThrow,
+} from "../utils/cardUtil";
 
 // FUNCTION
 export const getSavedCardsService = async (
@@ -46,18 +50,7 @@ export const getSavedCardsService = async (
     });
   }
 
-  const cards: SavedCard[] = paymentMethods.data.map((pm) => ({
-    id: pm.id,
-    brand: pm.card?.brand || "unknown",
-    last4: pm.card?.last4 || "0000",
-    expMonth: pm.card?.exp_month || 0,
-    expYear: pm.card?.exp_year || 0,
-    isDefault: pm.id === defaultPaymentMethodId,
-    cardholderName: pm.billing_details?.name || null,
-    funding: pm.card?.funding || null,
-    country: pm.card?.country || null,
-    createdAt: new Date(pm.created * 1000).toISOString(),
-  }));
+  const cards = formatSavedCards(paymentMethods.data, defaultPaymentMethodId);
 
   return { cards };
 };
@@ -87,27 +80,10 @@ export const setDefaultCardService = async (
   studentId: string,
   cardId: string,
 ): Promise<void> => {
-  const student = await UserModel.findOne({
-    _id: studentId,
-    role: Role.Student,
-  });
+  const customerId = await getStudentStripeCustomerIdOrThrow(studentId);
+  await getPaymentMethodForCustomerOrThrow(cardId, customerId, "modify");
 
-  if (!student || !student.stripeCustomerId) {
-    throw new AppError(404, "Student payment profile not found");
-  }
-
-  let paymentMethod: Stripe.PaymentMethod;
-  try {
-    paymentMethod = await stripe.paymentMethods.retrieve(cardId);
-  } catch {
-    throw new AppError(404, "Payment card not found");
-  }
-
-  if (paymentMethod.customer !== student.stripeCustomerId) {
-    throw new AppError(403, "You do not have permission to modify this card");
-  }
-
-  await stripe.customers.update(student.stripeCustomerId, {
+  await stripe.customers.update(customerId, {
     invoice_settings: {
       default_payment_method: cardId,
     },
@@ -119,43 +95,26 @@ export const deleteSavedCardService = async (
   studentId: string,
   cardId: string,
 ): Promise<void> => {
-  const student = await UserModel.findOne({
-    _id: studentId,
-    role: Role.Student,
-  });
-
-  if (!student || !student.stripeCustomerId) {
-    throw new AppError(404, "Student payment profile not found");
-  }
-
-  let paymentMethod: Stripe.PaymentMethod;
-  try {
-    paymentMethod = await stripe.paymentMethods.retrieve(cardId);
-  } catch {
-    throw new AppError(404, "Payment card not found");
-  }
-
-  if (paymentMethod.customer !== student.stripeCustomerId) {
-    throw new AppError(403, "You do not have permission to delete this card");
-  }
+  const customerId = await getStudentStripeCustomerIdOrThrow(studentId);
+  await getPaymentMethodForCustomerOrThrow(cardId, customerId, "delete");
 
   await stripe.paymentMethods.detach(cardId);
 
   // If the deleted card was the default, promote the first remaining card to default
-  const customer = await stripe.customers.retrieve(student.stripeCustomerId);
+  const customer = await stripe.customers.retrieve(customerId);
 
   if (
     !customer.deleted &&
     customer.invoice_settings?.default_payment_method === cardId
   ) {
     const remaining = await stripe.paymentMethods.list({
-      customer: student.stripeCustomerId,
+      customer: customerId,
       type: "card",
     });
 
     const newDefaultId = remaining.data[0]?.id;
     if (newDefaultId) {
-      await stripe.customers.update(student.stripeCustomerId, {
+      await stripe.customers.update(customerId, {
         invoice_settings: {
           default_payment_method: newDefaultId,
         },

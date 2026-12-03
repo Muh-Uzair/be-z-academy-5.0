@@ -30,3 +30,11 @@ export type CategoryWithImageUrl = Omit<CategoryModelType, "imageKey"> & {
 export type CategoryWithImageKey = CategoryModelType & {
   _id: Types.ObjectId;
 };
+
+export type TopCategoryWithImageKey = CategoryWithImageKey & {
+  courseCount: number;
+};
+
+export type TopCategoryWithImageUrl = CategoryWithImageUrl & {
+  courseCount: number;
+};

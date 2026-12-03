@@ -1,4 +1,3 @@
-import { PipelineStage } from "mongoose";
 import { randomUUID } from "crypto";
 import CategoryModel from "../models/categoryModel";
 import CourseModel from "../models/courseModel";
@@ -16,6 +15,8 @@ import {
   CategoryWithImageKey,
   CategoryDocument,
   CategoryWithImageUrl,
+  TopCategoryWithImageKey,
+  TopCategoryWithImageUrl,
   CreateCategoryBody,
   UpdateCategoryBody,
   UploadCategoryImageBody,
@@ -27,6 +28,7 @@ import {
   CATEGORY_MAX_IMAGE_SIZE_IN_BYTES,
   CATEGORY_IMAGE_S3_FOLDER,
 } from "../constants/categoryConstant";
+import { TOP_CATEGORIES_PIPELINE } from "../pipelines/categoryPipeline";
 
 // FUNCTION
 export const getCategoryImageUploadUrlService = async (
@@ -65,13 +67,10 @@ export const getCategoriesService = async (
   categories: CategoryWithImageUrl[];
   pagination: Pagination;
 }> => {
-  // Step 1: Start with an empty base pipeline (no resource-specific pre-filters needed)
-  const basePipeline: PipelineStage[] = [];
-
   const { data: categories, pagination } = await new APIFeatures(
     CategoryModel,
     query,
-    basePipeline,
+    [],
   )
     .search(["name"])
     .sort()
@@ -94,36 +93,12 @@ export const getCategoriesService = async (
 
 // FUNCTION
 export const getTopCategoriesService = async (): Promise<
-  Array<CategoryWithImageUrl & { courseCount: number }>
+  TopCategoryWithImageUrl[]
 > => {
   // Step 1: Aggregation pipeline to join courses, count them, sort by count, and limit to 4
-  const topCategories = (await CategoryModel.aggregate([
-    {
-      $lookup: {
-        from: "courses",
-        localField: "_id",
-        foreignField: "category",
-        as: "categoryCourses",
-      },
-    },
-    {
-      $addFields: {
-        courseCount: { $size: "$categoryCourses" },
-      },
-    },
-    {
-      $sort: { courseCount: -1, createdAt: -1 },
-    },
-    {
-      $limit: 4,
-    },
-    {
-      $project: {
-        categoryCourses: 0, // Exclude the raw array of courses
-        __v: 0,
-      },
-    },
-  ])) as (CategoryWithImageKey & { courseCount: number })[];
+  const topCategories = (await CategoryModel.aggregate(
+    TOP_CATEGORIES_PIPELINE,
+  )) as TopCategoryWithImageKey[];
 
   // Step 2: Format the response to swap imageKey with public S3 imageUrl
   const categoriesWithImageUrl = topCategories.map(
