@@ -1,6 +1,6 @@
 import { HydratedDocument, PipelineStage, Types } from "mongoose";
 import ReviewModel, { ReviewType } from "../models/reviewModel";
-import CourseModel, { CourseType } from "../models/courseModel";
+import CourseModel from "../models/courseModel";
 import EnrollmentModel from "../models/enrollmentModel";
 import AppError from "../utils/appError";
 import APIFeatures from "../utils/apiFeatures";
@@ -9,113 +9,21 @@ import {
   UpdateReviewBody,
   GetReviewsQuery,
   GetReviewsByCourseQuery,
+  ReviewListItem,
+  PublicReviewListItem,
 } from "../types/reviewType";
 import { Pagination } from "../utils/sendResponse";
 import {
   getReviewOrThrow,
   verifyReviewOwnershipOrThrow,
   verifyReviewDeletePermissionOrThrow,
+  formatReviewUsers,
 } from "../utils/reviewUtil";
 import { recalculateCourseRatingStats } from "../utils/courseUtil";
-import { excludeUserFields, excludeCourseInternalFields } from "../utils/lookupProjections";
-import { formatUserAvatarUrl } from "../utils/userUtil";
-import type { PublicUser } from "../types/userType";
-
-// The joined course minus thumbnailKey/videoKey (its instructor/category
-// stay raw ids).
-type ReviewCourseSummary = Omit<CourseType, "thumbnailKey" | "videoKey"> & {
-  _id: Types.ObjectId;
-};
-
-// Shape of each review once REVIEW_LOOKUP_STAGES has joined and replaced
-// reviewBy/course/instructor ids with public-safe *Details sub-documents
-// (reviewByDetails/instructorDetails are passed through formatUserAvatarUrl,
-// so they hold the public user fields).
-export type ReviewListItem = Omit<
-  ReviewType,
-  "reviewBy" | "course" | "instructor"
-> & {
-  _id: Types.ObjectId;
-  reviewByDetails: PublicUser;
-  courseDetails: ReviewCourseSummary;
-  instructorDetails: PublicUser;
-};
-
-// Review item returned by the public endpoints (GET /reviews, GET /reviews/:id):
-// no reviewer/instructor email, and none of the course's financial totals or
-// the admin's review notes.
-export type PublicReviewListItem = Omit<
-  ReviewListItem,
-  "reviewByDetails" | "courseDetails" | "instructorDetails"
-> & {
-  reviewByDetails: Omit<PublicUser, "email">;
-  courseDetails: Omit<
-    ReviewCourseSummary,
-    | "totalRevenueInstructor"
-    | "totalRevenueAdmin"
-    | "verificationRejectionReason"
-    | "lastVerificationRejectedAt"
-  >;
-  instructorDetails: Omit<PublicUser, "email">;
-};
-
-// Each reference is joined into a *Details field so the response shape is
-// already correct without any post-processing mapper.
-// The final $project drops the original ObjectId fields that are superseded
-// by the joined documents, and scrubs sensitive fields that $lookup would
-// otherwise pull in from the joined documents unfiltered.
-const REVIEW_LOOKUP_STAGES: PipelineStage[] = [
-  {
-    $lookup: {
-      from: "users",
-      localField: "reviewBy",
-      foreignField: "_id",
-      as: "reviewByDetails",
-    },
-  },
-  { $unwind: { path: "$reviewByDetails", preserveNullAndEmptyArrays: true } },
-  {
-    $lookup: {
-      from: "courses",
-      localField: "course",
-      foreignField: "_id",
-      as: "courseDetails",
-    },
-  },
-  { $unwind: { path: "$courseDetails", preserveNullAndEmptyArrays: true } },
-  {
-    $lookup: {
-      from: "users",
-      localField: "instructor",
-      foreignField: "_id",
-      as: "instructorDetails",
-    },
-  },
-  { $unwind: { path: "$instructorDetails", preserveNullAndEmptyArrays: true } },
-  {
-    $project: {
-      reviewBy: 0,
-      course: 0,
-      instructor: 0,
-      ...excludeUserFields("reviewByDetails"),
-      ...excludeUserFields("instructorDetails"),
-      ...excludeCourseInternalFields("courseDetails"),
-    },
-  },
-];
-
-// The public review endpoints need no login, so they must not expose emails,
-// the course's revenue totals or the admin's rejection notes.
-const PUBLIC_REVIEW_EXCLUDE_STAGE: PipelineStage = {
-  $project: {
-    "reviewByDetails.email": 0,
-    "instructorDetails.email": 0,
-    "courseDetails.totalRevenueInstructor": 0,
-    "courseDetails.totalRevenueAdmin": 0,
-    "courseDetails.verificationRejectionReason": 0,
-    "courseDetails.lastVerificationRejectedAt": 0,
-  },
-};
+import {
+  REVIEW_LOOKUP_STAGES,
+  PUBLIC_REVIEW_EXCLUDE_STAGE,
+} from "../pipelines/reviewPipeline";
 
 // FUNCTION
 export const createReviewService = async (
@@ -198,12 +106,9 @@ export const getReviewsService = async (
   // The pipeline's $lookup/$project stages reshape each document into
   // PublicReviewListItem, which APIFeatures' generic Model<ReviewType> can't
   // express — cast once at this boundary.
-  const reviews = (data as unknown as PublicReviewListItem[]).map((r) => {
-    const formatted = { ...r };
-    if (formatted.reviewByDetails) formatted.reviewByDetails = formatUserAvatarUrl(formatted.reviewByDetails) as any;
-    if (formatted.instructorDetails) formatted.instructorDetails = formatUserAvatarUrl(formatted.instructorDetails) as any;
-    return formatted;
-  });
+  const reviews = (data as unknown as PublicReviewListItem[]).map(
+    formatReviewUsers,
+  );
 
   return { reviews, pagination };
 };
@@ -226,11 +131,7 @@ export const getReviewDetailsService = async (
     throw new AppError(404, "Review not found");
   }
 
-  const formatted = { ...review };
-  if (formatted.reviewByDetails) formatted.reviewByDetails = formatUserAvatarUrl(formatted.reviewByDetails) as any;
-  if (formatted.instructorDetails) formatted.instructorDetails = formatUserAvatarUrl(formatted.instructorDetails) as any;
-
-  return formatted;
+  return formatReviewUsers(review);
 };
 
 // FUNCTION
@@ -252,11 +153,7 @@ export const getStudentReviewByCourseService = async (
 
   if (!review) return null;
 
-  const formatted = { ...review };
-  if (formatted.reviewByDetails) formatted.reviewByDetails = formatUserAvatarUrl(formatted.reviewByDetails) as any;
-  if (formatted.instructorDetails) formatted.instructorDetails = formatUserAvatarUrl(formatted.instructorDetails) as any;
-
-  return formatted;
+  return formatReviewUsers(review);
 };
 
 // FUNCTION
@@ -295,12 +192,7 @@ export const getCourseReviewsService = async (
     .paginate()
     .exec();
 
-  const reviews = (data as unknown as ReviewListItem[]).map((r) => {
-    const formatted = { ...r };
-    if (formatted.reviewByDetails) formatted.reviewByDetails = formatUserAvatarUrl(formatted.reviewByDetails) as any;
-    if (formatted.instructorDetails) formatted.instructorDetails = formatUserAvatarUrl(formatted.instructorDetails) as any;
-    return formatted;
-  });
+  const reviews = (data as unknown as ReviewListItem[]).map(formatReviewUsers);
 
   return { reviews, pagination };
 };

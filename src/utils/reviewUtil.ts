@@ -2,6 +2,11 @@ import { HydratedDocument } from "mongoose";
 import ReviewModel, { ReviewType } from "../models/reviewModel";
 import AppError from "./appError";
 import { Role } from "../models/userModel";
+import { formatUserAvatarUrl } from "./userUtil";
+import type {
+  PublicReviewListItem,
+  ReviewListItem,
+} from "../types/reviewType";
 
 export const getReviewOrThrow = async (
   id: string,
@@ -35,4 +40,21 @@ export const verifyReviewDeletePermissionOrThrow = (
   }
 
   throw new AppError(403, "You do not have permission to delete this review");
+};
+
+export const formatReviewUsers = <T extends ReviewListItem | PublicReviewListItem>(
+  review: T,
+): T => {
+  const formatted = { ...review };
+  if (formatted.reviewByDetails) {
+    formatted.reviewByDetails = formatUserAvatarUrl(
+      formatted.reviewByDetails,
+    ) as any;
+  }
+  if (formatted.instructorDetails) {
+    formatted.instructorDetails = formatUserAvatarUrl(
+      formatted.instructorDetails,
+    ) as any;
+  }
+  return formatted as T;
 };
