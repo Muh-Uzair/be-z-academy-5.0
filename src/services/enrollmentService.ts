@@ -1,122 +1,21 @@
 import { HydratedDocument, PipelineStage, Types } from "mongoose";
 import EnrollmentModel, { EnrollmentType } from "../models/enrollmentModel";
 import { Role } from "../models/userModel";
-import CourseModel, { CourseType } from "../models/courseModel";
-import { TransactionType } from "../models/transactionModel";
+import CourseModel from "../models/courseModel";
 import AppError from "../utils/appError";
 import APIFeatures from "../utils/apiFeatures";
-import { GetEnrollmentsQuery } from "../types/enrollmentType";
+import {
+  EnrollmentAggregateItem,
+  EnrollmentListItem,
+  GetEnrollmentsQuery,
+} from "../types/enrollmentType";
 import { Pagination } from "../utils/sendResponse";
-import { verifyEnrollmentAccessOrThrow } from "../utils/enrollmentUtil";
-import { excludeUserFields } from "../utils/lookupProjections";
+import {
+  verifyEnrollmentAccessOrThrow,
+  withCourseThumbnailUrl,
+} from "../utils/enrollmentUtil";
 import { ENROLLMENT_WATCH_COMPLETION_THRESHOLD_PERCENTAGE } from "../constants/enrollmentConstant";
-import { getPublicS3Url } from "./s3Service";
-import { formatUserAvatarUrl } from "../utils/userUtil";
-import type { PublicUser } from "../types/userType";
-
-// The joined course minus videoKey (its instructor/category stay raw ids),
-// with thumbnailKey swapped for its public URL by withCourseThumbnailUrl.
-type EnrollmentCourseSummary = Omit<CourseType, "thumbnailKey" | "videoKey"> & {
-  _id: Types.ObjectId;
-  thumbnailUrl: string;
-};
-
-// Raw aggregation result, before withCourseThumbnailUrl runs.
-type EnrollmentAggregateItem = Omit<EnrollmentListItem, "courseDetails"> & {
-  courseDetails: Omit<EnrollmentCourseSummary, "thumbnailUrl"> & {
-    thumbnailKey: string;
-  };
-};
-
-// Shape of each enrollment once ENROLLMENT_LOOKUP_STAGES has joined and
-// replaced student/course/instructor/transaction ids with public-safe
-// *Details sub-documents (studentDetails/instructorDetails are passed through
-// formatUserAvatarUrl, so they hold the public user fields).
-export type EnrollmentListItem = Omit<
-  EnrollmentType,
-  "student" | "course" | "instructor" | "transaction"
-> & {
-  _id: Types.ObjectId;
-  studentDetails: PublicUser;
-  courseDetails: EnrollmentCourseSummary;
-  instructorDetails: PublicUser;
-  transactionDetails: TransactionType & { _id: Types.ObjectId };
-};
-
-// Each reference is joined into a *Details field. The course thumbnail key is
-// retained until the service converts it to a public URL after aggregation.
-// The final $project drops the original ObjectId fields that are superseded
-// by the joined documents, and scrubs sensitive fields that $lookup would
-// otherwise pull in from the joined documents unfiltered.
-const ENROLLMENT_LOOKUP_STAGES: PipelineStage[] = [
-  {
-    $lookup: {
-      from: "users",
-      localField: "student",
-      foreignField: "_id",
-      as: "studentDetails",
-    },
-  },
-  { $unwind: { path: "$studentDetails", preserveNullAndEmptyArrays: true } },
-  {
-    $lookup: {
-      from: "courses",
-      localField: "course",
-      foreignField: "_id",
-      as: "courseDetails",
-    },
-  },
-  { $unwind: { path: "$courseDetails", preserveNullAndEmptyArrays: true } },
-  {
-    $lookup: {
-      from: "users",
-      localField: "instructor",
-      foreignField: "_id",
-      as: "instructorDetails",
-    },
-  },
-  { $unwind: { path: "$instructorDetails", preserveNullAndEmptyArrays: true } },
-  {
-    $lookup: {
-      from: "transactions",
-      localField: "transaction",
-      foreignField: "_id",
-      as: "transactionDetails",
-    },
-  },
-  {
-    $unwind: { path: "$transactionDetails", preserveNullAndEmptyArrays: true },
-  },
-  {
-    $project: {
-      student: 0,
-      course: 0,
-      instructor: 0,
-      transaction: 0,
-      ...excludeUserFields("studentDetails"),
-      ...excludeUserFields("instructorDetails"),
-      "courseDetails.videoKey": 0,
-    },
-  },
-];
-
-const withCourseThumbnailUrl = (
-  enrollment: EnrollmentAggregateItem,
-): EnrollmentListItem => {
-  const { thumbnailKey, ...courseDetails } = enrollment.courseDetails;
-
-  const formatted = { ...enrollment };
-  if (formatted.studentDetails) formatted.studentDetails = formatUserAvatarUrl(formatted.studentDetails) as any;
-  if (formatted.instructorDetails) formatted.instructorDetails = formatUserAvatarUrl(formatted.instructorDetails) as any;
-
-  return {
-    ...formatted,
-    courseDetails: {
-      ...courseDetails,
-      thumbnailUrl: getPublicS3Url(thumbnailKey),
-    },
-  } as unknown as EnrollmentListItem;
-};
+import { ENROLLMENT_LOOKUP_STAGES } from "../pipelines/enrollmentPipeline";
 
 // FUNCTION
 export const getEnrollmentsService = async (
