@@ -8,11 +8,15 @@ import TransactionModel from "../models/transactionModel";
 import EnrollmentModel from "../models/enrollmentModel";
 import ReviewModel from "../models/reviewModel";
 import { recalculateCourseRatingStats } from "../utils/courseUtil";
+import type {
+  RefundTransaction,
+  StripeOnboardingLink,
+} from "../types/stripeType";
 
 // FUNCTION
 export const getInstructorOnboardingLinkService = async (
   instructorId: string,
-): Promise<{ url: string }> => {
+): Promise<StripeOnboardingLink> => {
   // Step 1: Ensure the instructor exists
   const instructor = await UserModel.findOne({
     _id: instructorId,
@@ -197,15 +201,7 @@ export const handlePaymentIntentFailedService = async (
 
 // FUNCTION
 export const processRefundCleanupService = async (
-  transaction: {
-    _id: any;
-    transactionId?: string;
-    student: any;
-    course: any;
-    instructorRevenue: number;
-    adminCommission: number;
-    paymentStatus?: string;
-  },
+  transaction: RefundTransaction,
 ): Promise<void> => {
   // Step 1: Guard against processing the same refund twice
   if (transaction.paymentStatus === "refunded") {
