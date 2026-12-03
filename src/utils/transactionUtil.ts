@@ -1,6 +1,8 @@
 import { Types } from "mongoose";
 import AppError from "./appError";
 import { Role } from "../models/userModel";
+import { formatUserAvatarUrl } from "./userUtil";
+import type { TransactionListItem } from "../types/transactionType";
 
 // Only the fields this check actually reads — matches the shape left after
 // TRANSACTION_LOOKUP_STAGES' final $project, which drops the raw
@@ -33,4 +35,21 @@ export const verifyTransactionAccessOrThrow = (
       "You do not have permission to access this transaction",
     );
   }
+};
+
+export const formatTransactionUsers = (
+  transaction: TransactionListItem,
+): TransactionListItem => {
+  const formatted = { ...transaction };
+  if (formatted.studentDetails) {
+    formatted.studentDetails = formatUserAvatarUrl(
+      formatted.studentDetails,
+    ) as any;
+  }
+  if (formatted.instructorDetails) {
+    formatted.instructorDetails = formatUserAvatarUrl(
+      formatted.instructorDetails,
+    ) as any;
+  }
+  return formatted;
 };

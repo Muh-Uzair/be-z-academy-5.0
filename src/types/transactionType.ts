@@ -1,4 +1,8 @@
 import { z } from "zod";
+import type { Types } from "mongoose";
+import type { CourseType } from "../models/courseModel";
+import type { TransactionType as TransactionModelType } from "../models/transactionModel";
+import type { PublicUser } from "./userType";
 import {
   transactionIdParamsSchema,
   getTransactionsQuerySchema,
@@ -6,3 +10,20 @@ import {
 
 export type TransactionIdParams = z.infer<typeof transactionIdParamsSchema>;
 export type GetTransactionsQuery = z.infer<typeof getTransactionsQuerySchema>;
+
+export type TransactionCourseSummary = Omit<
+  CourseType,
+  "thumbnailKey" | "videoKey"
+> & {
+  _id: Types.ObjectId;
+};
+
+export type TransactionListItem = Omit<
+  TransactionModelType,
+  "student" | "course" | "instructor" | "courseDetails"
+> & {
+  _id: Types.ObjectId;
+  studentDetails: PublicUser;
+  courseDetails: TransactionCourseSummary;
+  instructorDetails: PublicUser;
+};
