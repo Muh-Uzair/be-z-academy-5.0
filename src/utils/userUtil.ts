@@ -1,6 +1,9 @@
 import AppError from "./appError";
 import { Role } from "../models/userModel";
 
+export const USER_PUBLIC_PROJECTION =
+  "_id fullName email role avatarKey bio highestEducation yearsOfExperience isVerified createdAt updatedAt";
+
 // Role rules for who may view whose details (GET /users/user/:id):
 //   admin      → anyone
 //   instructor → other instructors, and students (only those enrolled in one

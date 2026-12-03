@@ -27,11 +27,7 @@ import {
   USER_MAX_AVATAR_SIZE_IN_BYTES,
 } from "../constants/userConstant";
 import { withMongoTransaction } from "../utils/mongoTransaction";
-
-// Projection used for both the current-user response and the instructor
-// list, so no endpoint ever exposes password/otp/stripe internals by default.
-const USER_PUBLIC_PROJECTION =
-  "_id fullName email role avatarKey bio highestEducation yearsOfExperience isVerified createdAt updatedAt";
+import { USER_PUBLIC_PROJECTION } from "../utils/userUtil";
 
 // Same fields as USER_PUBLIC_PROJECTION, shaped as a $project stage. Applied
 // as the aggregation's default field list; a caller-supplied `projection`
@@ -279,8 +275,6 @@ export const getUserDetailsService = async (
 
   return formatUserAvatarUrl(user);
 };
-
-export { USER_PUBLIC_PROJECTION };
 
 // FUNCTION
 export const updateUserService = async (

@@ -8,16 +8,21 @@ import {
 } from "../types/authType";
 import AppError from "../utils/appError";
 import UserModel from "../models/userModel";
-import bcrypt from "bcryptjs";
 import { sendOtpEmail } from "../utils/email";
 import {
   signAccessToken,
   signRefreshToken,
   verifyRefreshToken,
 } from "../utils/jwt";
-import { USER_PUBLIC_PROJECTION } from "./userService";
+import { USER_PUBLIC_PROJECTION } from "../utils/userUtil";
 import { getPublicS3Url } from "./s3Service";
 import { withMongoTransaction } from "../utils/mongoTransaction";
+import {
+  createOtpExpiry,
+  generateOtp,
+  hashPassword,
+} from "../utils/authUtil";
+import bcrypt from "bcryptjs";
 
 // FUNCTION
 export const signupService = async (body: SignupBody): Promise<null> => {
@@ -28,8 +33,7 @@ export const signupService = async (body: SignupBody): Promise<null> => {
   }
 
   // Step 2: Hash the password
-  const salt = await bcrypt.genSalt(10);
-  const hashedPassword = await bcrypt.hash(body.password, salt);
+  const hashedPassword = await hashPassword(body.password);
 
   // Step 3: Instructors are verified by Admin, not by OTP
   if (body.role === "instructor") {
@@ -42,10 +46,10 @@ export const signupService = async (body: SignupBody): Promise<null> => {
   }
 
   // Step 4: Generate 6-digit random OTP
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+  const otp = generateOtp();
 
   // Step 5: Calculate OTP expiry (10 minutes from now)
-  const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+  const otpExpires = createOtpExpiry();
 
   return withMongoTransaction(async (session, setStep) => {
     // Recheck inside the transaction to handle concurrent signup requests.
@@ -126,8 +130,8 @@ export const resendOtpService = async (body: ResendOtpBody): Promise<null> => {
       throw new AppError(400, "Account is already verified");
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+    const otp = generateOtp();
+    const otpExpires = createOtpExpiry();
 
     setStep("saving the replacement OTP");
     user.otp = otp;
@@ -223,8 +227,8 @@ export const forgetPasswordService = async (
       throw new AppError(404, "User not found");
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+    const otp = generateOtp();
+    const otpExpires = createOtpExpiry();
 
     setStep("saving the password-reset OTP");
     user.otp = otp;
@@ -260,8 +264,7 @@ export const resetPasswordService = async (
   }
 
   // Step 3: Hash the new password
-  const salt = await bcrypt.genSalt(10);
-  const hashedPassword = await bcrypt.hash(body.newPassword, salt);
+  const hashedPassword = await hashPassword(body.newPassword);
 
   // Step 4: Update password and clear OTP fields
   user.password = hashedPassword;
