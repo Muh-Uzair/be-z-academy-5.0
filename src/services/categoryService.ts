@@ -1,6 +1,6 @@
-import { HydratedDocument, PipelineStage, Types } from "mongoose";
+import { PipelineStage } from "mongoose";
 import { randomUUID } from "crypto";
-import CategoryModel, { CategoryType } from "../models/categoryModel";
+import CategoryModel from "../models/categoryModel";
 import CourseModel from "../models/courseModel";
 import AppError from "../utils/appError";
 import APIFeatures from "../utils/apiFeatures";
@@ -8,9 +8,14 @@ import {
   getPresignedPostUrlService,
   deleteS3ObjectService,
   buildS3ObjectKey,
-  getPublicS3Url,
 } from "./s3Service";
 import {
+  formatCategoryWithImageUrl,
+} from "../utils/categoryUtil";
+import {
+  CategoryWithImageKey,
+  CategoryDocument,
+  CategoryWithImageUrl,
   CreateCategoryBody,
   UpdateCategoryBody,
   UploadCategoryImageBody,
@@ -22,20 +27,6 @@ import {
   CATEGORY_MAX_IMAGE_SIZE_IN_BYTES,
   CATEGORY_IMAGE_S3_FOLDER,
 } from "../constants/categoryConstant";
-
-// Category documents are returned as-is; res.json applies the schema's
-// toJSON transform, which drops imageKey and adds the imageUrl virtual.
-type CategoryDocument = HydratedDocument<
-  CategoryType,
-  { imageUrl: string | null }
->;
-
-// Category from an aggregation, with imageKey swapped for its public URL
-// (an empty string when a `projection` query param leaves out imageKey).
-type CategoryWithImageUrl = Omit<CategoryType, "imageKey"> & {
-  _id: Types.ObjectId;
-  imageUrl: string;
-};
 
 // FUNCTION
 export const getCategoryImageUploadUrlService = async (
@@ -91,10 +82,9 @@ export const getCategoriesService = async (
   // Step 2: Aggregation bypasses the schema's toJSON transform, so the raw
   // imageKey (and Mongoose's internal __v) must be swapped/stripped here
   // in favor of the derived, publicly-readable imageUrl.
-  const categoriesWithImageUrl = categories.map(({ imageKey, ...rest }) => ({
-    ...rest,
-    imageUrl: getPublicS3Url(imageKey),
-  }));
+  const categoriesWithImageUrl = (
+    categories as unknown as CategoryWithImageKey[]
+  ).map(formatCategoryWithImageUrl);
 
   return {
     categories: categoriesWithImageUrl,
@@ -107,7 +97,7 @@ export const getTopCategoriesService = async (): Promise<
   Array<CategoryWithImageUrl & { courseCount: number }>
 > => {
   // Step 1: Aggregation pipeline to join courses, count them, sort by count, and limit to 4
-  const topCategories = await CategoryModel.aggregate([
+  const topCategories = (await CategoryModel.aggregate([
     {
       $lookup: {
         from: "courses",
@@ -133,14 +123,11 @@ export const getTopCategoriesService = async (): Promise<
         __v: 0,
       },
     },
-  ]);
+  ])) as (CategoryWithImageKey & { courseCount: number })[];
 
   // Step 2: Format the response to swap imageKey with public S3 imageUrl
   const categoriesWithImageUrl = topCategories.map(
-    ({ imageKey, ...rest }) => ({
-      ...rest,
-      imageUrl: getPublicS3Url(imageKey),
-    }),
+    formatCategoryWithImageUrl,
   );
 
   return categoriesWithImageUrl;
