@@ -35,16 +35,7 @@ import {
   USER_PUBLIC_PROJECTION,
   formatUserAvatarUrl,
 } from "../utils/userUtil";
-
-// Same fields as USER_PUBLIC_PROJECTION, shaped as a $project stage. Applied
-// as the aggregation's default field list; a caller-supplied `projection`
-// query param can only narrow further, never re-add excluded fields.
-const USER_LIST_PROJECTION: PipelineStage.Project = {
-  $project: USER_PUBLIC_PROJECTION.split(" ").reduce<Record<string, 1>>(
-    (project, field) => ({ ...project, [field]: 1 }),
-    {},
-  ),
-};
+import { USER_LIST_PROJECTION } from "../pipelines/userPipeline";
 
 // FUNCTION
 export const getInstructorsService = async (
