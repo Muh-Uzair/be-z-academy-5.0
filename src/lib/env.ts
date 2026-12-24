@@ -26,7 +26,6 @@ const envSchema = z.object({
   STRIPE_SECRET_KEY: z.string(),
   STRIPE_WEBHOOK_SECRET: z.string(),
   STRIPE_CONNECT_WEBHOOK_SECRET: z.string().optional(),
-  REDIS_URL: z.string(),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
