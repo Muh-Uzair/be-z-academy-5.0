@@ -1,0 +1,56 @@
+# The list of containers (services) that Compose will run
+services:
+  # Service for our Node.js backend
+  backend-service:
+    # Allow the docker-compose to know about the Dockerfile
+    build: .
+    # Name for the built image, instead of one Compose would generate
+    image: z-academy-5.0-image
+    # Fixed name for the running container
+    container_name: z-academy-5.0-container
+    # Send port 5000 on your machine to port 5000 in the container
+    ports:
+      - "5000:5000"
+    # Load environment variables from .env when the container starts
+    env_file:
+      - .env
+    # Pass stop signals to Node properly, so the container stops without a 10-second wait
+    init: true
+    # Restart the container if it crashes or Docker restarts, unless you stopped it yourself
+    restart: unless-stopped
+
+  
+  # Service for Redis
+  redis-service:
+     # Official Redis 8 image on small Alpine Linux, downloaded automatically
+    image: redis:8-alpine
+    # Fixed name for the Redis container
+    container_name: z-academy-5.0-redis
+    # Save Redis data in a named volume, so it survives when the container is removed
+    volumes:
+      - redis-data:/data
+    # Restart Redis if it crashes or Docker restarts, unless you stopped it yourself
+    restart: unless-stopped
+
+  # Service for Redis Insight, the web UI to view the data inside Redis
+  redis-insight-service:
+    # Official Redis Insight image
+    image: redis/redisinsight:latest
+    # Fixed name for the Redis Insight container
+    container_name: z-academy-5.0-redis-insight
+    # Open the UI at http://localhost:5540 (reachable from this machine only)
+    ports:
+      - "127.0.0.1:5540:5540"
+    # Keep the UI's saved connections when the container is removed
+    volumes:
+      - redis-insight-data:/data
+    # Start Redis before the UI
+    depends_on:
+      - redis-service
+    # Restart the UI if it crashes or Docker restarts, unless you stopped it yourself
+    restart: unless-stopped
+
+# Named volumes used by the services above; Docker creates and manages them
+volumes:
+  redis-data:
+  redis-insight-data:
