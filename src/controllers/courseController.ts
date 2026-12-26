@@ -34,6 +34,12 @@ import {
   GetPublicCoursesQuery,
 } from "../types/courseType";
 import sendResponse from "../utils/sendResponse";
+import {
+  createCacheKey,
+  getFromCache,
+  setInCache,
+} from "../utils/redisUtil";
+import { CACHE_TTL_SECONDS } from "../constants/globalConstants";
 
 export const uploadCourseThumbnail = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
@@ -136,12 +142,22 @@ export const getPublicCourses = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
     const query = req.validatedQuery as GetPublicCoursesQuery;
 
-    const { courses, pagination } = await getPublicCoursesService(query);
+    const cacheKey = createCacheKey("courses:public", query);
+
+    let result =
+      await getFromCache<
+        Awaited<ReturnType<typeof getPublicCoursesService>>
+      >(cacheKey);
+
+    if (!result) {
+      result = await getPublicCoursesService(query);
+      await setInCache(cacheKey, result, CACHE_TTL_SECONDS);
+    }
 
     sendResponse(res, 200, {
       status: "success",
       message: "Courses fetched successfully",
-      data: { courses, pagination },
+      data: { courses: result.courses, pagination: result.pagination },
     });
   },
 );
