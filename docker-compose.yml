@@ -26,6 +26,9 @@ services:
     image: redis:8-alpine
     # Fixed name for the Redis container
     container_name: z-academy-5.0-redis
+    # Use at most 64 MB of RAM (the server is a t3.micro with 1 GB). When full,
+    # Redis deletes the cached copies closest to expiring first
+    command: redis-server --maxmemory 64mb --maxmemory-policy volatile-ttl
     # Save Redis data in a named volume, so it survives when the container is removed
     volumes:
       - redis-data:/data
@@ -38,6 +41,10 @@ services:
     image: redis/redisinsight:latest
     # Fixed name for the Redis Insight container
     container_name: z-academy-5.0-redis-insight
+    # Only starts when asked for, so it doesn't use RAM on the server:
+    # docker compose --profile tools up -d
+    profiles:
+      - tools
     # Open the UI at http://localhost:5540 (reachable from this machine only)
     ports:
       - "127.0.0.1:5540:5540"
