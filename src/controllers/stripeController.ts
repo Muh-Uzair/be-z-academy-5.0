@@ -11,8 +11,29 @@ import {
   handlePaymentIntentFailedService,
   handleChargeRefundedService,
 } from "../services/stripeService";
-import { clearCacheGroup } from "../utils/redisUtil";
+import { clearCacheGroups } from "../utils/redisUtil";
 import { PUBLIC_COURSES_CACHE_GROUP } from "../keys/courseKey";
+import { PUBLIC_REVIEWS_CACHE_GROUP } from "../keys/reviewKey";
+import { STATS_CACHE_GROUP } from "../keys/statKey";
+import {
+  getInstructorDashboardCacheGroup,
+  getStudentDashboardCacheGroup,
+} from "../keys/dashboardKey";
+
+// A payment or refund changes the same caches. The metadata is set when the
+// PaymentIntent is created, and Stripe copies it to the charge.
+const clearPurchaseCaches = async ({
+  studentId,
+  instructorId,
+}: Stripe.Metadata): Promise<void> => {
+  await clearCacheGroups([
+    PUBLIC_COURSES_CACHE_GROUP,
+    PUBLIC_REVIEWS_CACHE_GROUP,
+    STATS_CACHE_GROUP,
+    getStudentDashboardCacheGroup(studentId),
+    getInstructorDashboardCacheGroup(instructorId),
+  ]);
+};
 
 export const handleStripeWebhook = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
@@ -71,20 +92,23 @@ export const handleStripeWebhook = catchAsync(
       const paymentIntent = event.data.object as Stripe.PaymentIntent;
       console.log("Payment intent succeeded:", paymentIntent.id);
       await handlePaymentIntentSucceededService(paymentIntent);
-      await clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP);
+      await clearPurchaseCaches(paymentIntent.metadata);
     }
     // A course purchase payment attempt failed (e.g. card declined)
     else if (event.type === "payment_intent.payment_failed") {
       const paymentIntent = event.data.object as Stripe.PaymentIntent;
       console.log("Payment intent failed:", paymentIntent.id);
       await handlePaymentIntentFailedService(paymentIntent);
+      await clearCacheGroups([
+        getStudentDashboardCacheGroup(paymentIntent.metadata.studentId),
+      ]);
     }
     // A previously successful charge was refunded
     else if (event.type === "charge.refunded") {
       const charge = event.data.object as Stripe.Charge;
       console.log("Charge refunded:", charge.id);
       await handleChargeRefundedService(charge);
-      await clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP);
+      await clearPurchaseCaches(charge.metadata);
     }
     // Any other Stripe event type we don't act on
     else {

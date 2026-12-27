@@ -19,6 +19,18 @@ import {
   GetReviewsByCourseQuery,
 } from "../types/reviewType";
 import sendResponse from "../utils/sendResponse";
+import { clearCacheGroups, getOrSetCache } from "../utils/redisUtil";
+import {
+  PUBLIC_REVIEWS_CACHE_GROUP,
+  getReviewDetailsKey,
+  getReviewsKey,
+} from "../keys/reviewKey";
+import { PUBLIC_COURSES_CACHE_GROUP } from "../keys/courseKey";
+import {
+  getInstructorDashboardCacheGroup,
+  getStudentDashboardCacheGroup,
+} from "../keys/dashboardKey";
+import { CACHE_TTL_SECONDS } from "../constants/globalConstants";
 
 export const createReview = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
@@ -26,6 +38,13 @@ export const createReview = catchAsync(
     const body = req.validatedBody as CreateReviewBody;
 
     const review = await createReviewService(id, body);
+    // Courses include their average rating
+    await clearCacheGroups([
+      PUBLIC_REVIEWS_CACHE_GROUP,
+      PUBLIC_COURSES_CACHE_GROUP,
+      getStudentDashboardCacheGroup(id),
+      getInstructorDashboardCacheGroup(review.instructor.toString()),
+    ]);
 
     sendResponse(res, 201, {
       status: "success",
@@ -39,7 +58,12 @@ export const getReviews = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
     const query = req.validatedQuery as GetReviewsQuery;
 
-    const { reviews, pagination } = await getReviewsService(query);
+    const { reviews, pagination } = await getOrSetCache(
+      PUBLIC_REVIEWS_CACHE_GROUP,
+      getReviewsKey(query),
+      CACHE_TTL_SECONDS,
+      () => getReviewsService(query),
+    );
 
     sendResponse(res, 200, {
       status: "success",
@@ -53,7 +77,12 @@ export const getReviewDetails = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
     const { id } = req.validatedParams as ReviewIdParams;
 
-    const review = await getReviewDetailsService(id);
+    const review = await getOrSetCache(
+      PUBLIC_REVIEWS_CACHE_GROUP,
+      getReviewDetailsKey(id),
+      CACHE_TTL_SECONDS,
+      () => getReviewDetailsService(id),
+    );
 
     sendResponse(res, 200, {
       status: "success",
@@ -100,6 +129,12 @@ export const updateReview = catchAsync(
     const body = req.validatedBody as UpdateReviewBody;
 
     const review = await updateReviewService(id, studentId, body);
+    await clearCacheGroups([
+      PUBLIC_REVIEWS_CACHE_GROUP,
+      PUBLIC_COURSES_CACHE_GROUP,
+      getStudentDashboardCacheGroup(studentId),
+      getInstructorDashboardCacheGroup(review.instructor.toString()),
+    ]);
 
     sendResponse(res, 200, {
       status: "success",
@@ -115,6 +150,13 @@ export const deleteReview = catchAsync(
     const { id: userId, role } = req.user!;
 
     await deleteReviewService(id, { id: userId, role });
+    // The deleted review isn't returned, so its instructor's dashboard (and the
+    // student's, when an admin deletes) is not cleared: it expires instead.
+    await clearCacheGroups([
+      PUBLIC_REVIEWS_CACHE_GROUP,
+      PUBLIC_COURSES_CACHE_GROUP,
+      getStudentDashboardCacheGroup(userId),
+    ]);
 
     sendResponse(res, 200, {
       status: "success",

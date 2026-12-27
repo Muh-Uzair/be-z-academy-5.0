@@ -34,7 +34,7 @@ import {
   GetPublicCoursesQuery,
 } from "../types/courseType";
 import sendResponse from "../utils/sendResponse";
-import { clearCacheGroup, getOrSetCache } from "../utils/redisUtil";
+import { clearCacheGroups, getOrSetCache } from "../utils/redisUtil";
 import {
   FEATURED_COURSES_KEY,
   PUBLIC_COURSES_CACHE_GROUP,
@@ -43,6 +43,12 @@ import {
   getPublicCoursesKey,
 } from "../keys/courseKey";
 import { CATEGORIES_CACHE_GROUP } from "../keys/categoryKey";
+import { PUBLIC_REVIEWS_CACHE_GROUP } from "../keys/reviewKey";
+import { STATS_CACHE_GROUP } from "../keys/statKey";
+import {
+  getInstructorDashboardCacheGroup,
+  getStudentDashboardCacheGroup,
+} from "../keys/dashboardKey";
 import { CACHE_TTL_SECONDS } from "../constants/globalConstants";
 
 export const uploadCourseThumbnail = catchAsync(
@@ -81,8 +87,11 @@ export const createCourse = catchAsync(
     const instructorId = req.user!.id;
 
     const course = await createCourseService(instructorId, body);
-    // A new course is unverified, so only the category course counts change
-    await clearCacheGroup(CATEGORIES_CACHE_GROUP);
+    // A new course is unverified, so the public course caches do not change
+    await clearCacheGroups([
+      CATEGORIES_CACHE_GROUP,
+      getInstructorDashboardCacheGroup(instructorId),
+    ]);
 
     sendResponse(res, 201, {
       status: "success",
@@ -238,9 +247,11 @@ export const updateCourse = catchAsync(
     const instructorId = req.user!.id;
 
     const course = await updateCourseService(id, instructorId, body);
-    await Promise.all([
-      clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP),
-      clearCacheGroup(CATEGORIES_CACHE_GROUP),
+    await clearCacheGroups([
+      PUBLIC_COURSES_CACHE_GROUP,
+      CATEGORIES_CACHE_GROUP,
+      PUBLIC_REVIEWS_CACHE_GROUP,
+      getInstructorDashboardCacheGroup(instructorId),
     ]);
 
     sendResponse(res, 200, {
@@ -257,7 +268,12 @@ export const updateCourseVerification = catchAsync(
     const body = req.validatedBody as UpdateCourseVerificationBody;
 
     const course = await updateCourseVerificationService(id, body);
-    await clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP);
+    await clearCacheGroups([
+      PUBLIC_COURSES_CACHE_GROUP,
+      PUBLIC_REVIEWS_CACHE_GROUP,
+      STATS_CACHE_GROUP,
+      getInstructorDashboardCacheGroup(course.instructor.toString()),
+    ]);
 
     sendResponse(res, 200, {
       status: "success",
@@ -275,6 +291,7 @@ export const createCoursePaymentIntent = catchAsync(
     const studentId = req.user!.id;
 
     const data = await createCoursePaymentIntentService(studentId, id);
+    await clearCacheGroups([getStudentDashboardCacheGroup(studentId)]);
 
     sendResponse(res, 200, {
       status: "success",
@@ -290,9 +307,12 @@ export const deleteCourse = catchAsync(
     const instructorId = req.user!.id;
 
     await deleteCourseService(id, instructorId);
-    await Promise.all([
-      clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP),
-      clearCacheGroup(CATEGORIES_CACHE_GROUP),
+    await clearCacheGroups([
+      PUBLIC_COURSES_CACHE_GROUP,
+      CATEGORIES_CACHE_GROUP,
+      PUBLIC_REVIEWS_CACHE_GROUP,
+      STATS_CACHE_GROUP,
+      getInstructorDashboardCacheGroup(instructorId),
     ]);
 
     sendResponse(res, 200, {
@@ -309,7 +329,13 @@ export const requestCourseRefund = catchAsync(
     const studentId = req.user!.id;
 
     await requestCourseRefundService(studentId, id);
-    await clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP);
+    // The instructor's dashboard is cleared by the charge.refunded webhook
+    await clearCacheGroups([
+      PUBLIC_COURSES_CACHE_GROUP,
+      PUBLIC_REVIEWS_CACHE_GROUP,
+      STATS_CACHE_GROUP,
+      getStudentDashboardCacheGroup(studentId),
+    ]);
 
     sendResponse(res, 200, {
       status: "success",
@@ -362,6 +388,7 @@ export const issueCourseCertificate = catchAsync(
     const studentId = req.user!.id;
 
     const certificate = await issueCourseCertificateService(studentId, id);
+    await clearCacheGroups([getStudentDashboardCacheGroup(studentId)]);
 
     sendResponse(res, 200, {
       status: "success",

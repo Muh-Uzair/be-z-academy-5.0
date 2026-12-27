@@ -17,7 +17,7 @@ import {
   GetCategoriesQuery,
 } from "../types/categoryType";
 import sendResponse from "../utils/sendResponse";
-import { clearCacheGroup, getOrSetCache } from "../utils/redisUtil";
+import { clearCacheGroups, getOrSetCache } from "../utils/redisUtil";
 import {
   CATEGORIES_CACHE_GROUP,
   TOP_CATEGORIES_KEY,
@@ -47,7 +47,7 @@ export const createCategory = catchAsync(
     const body = req.validatedBody as CreateCategoryBody;
 
     const category = await createCategoryService(body);
-    await clearCacheGroup(CATEGORIES_CACHE_GROUP);
+    await clearCacheGroups([CATEGORIES_CACHE_GROUP]);
 
     sendResponse(res, 201, {
       status: "success",
@@ -119,9 +119,9 @@ export const updateCategory = catchAsync(
 
     const category = await updateCategoryService(id, body);
     // Public courses include their category details
-    await Promise.all([
-      clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP),
-      clearCacheGroup(CATEGORIES_CACHE_GROUP),
+    await clearCacheGroups([
+      PUBLIC_COURSES_CACHE_GROUP,
+      CATEGORIES_CACHE_GROUP,
     ]);
 
     sendResponse(res, 200, {
@@ -137,7 +137,7 @@ export const deleteCategory = catchAsync(
     const { id } = req.validatedParams as CategoryIdParams;
 
     await deleteCategoryService(id);
-    await clearCacheGroup(CATEGORIES_CACHE_GROUP);
+    await clearCacheGroups([CATEGORIES_CACHE_GROUP]);
 
     sendResponse(res, 200, {
       status: "success",

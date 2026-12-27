@@ -1,4 +1,6 @@
+import { randomUUID } from "crypto";
 import redis from "../lib/redis";
+import { CACHE_VERSION_TTL_SECONDS } from "../constants/globalConstants";
 
 // The cache is optional: if Redis is down or a command fails, these functions
 // log it and let the request carry on with the database.
@@ -50,9 +52,9 @@ export const setInCache = async (
   }
 };
 
-// Every cache group (e.g. "categories") has a version number, and that number
-// is part of each key in the group. Clearing a group just increases its
-// version: the old copies are never read again and expire on their own.
+// Every cache group (e.g. "categories") has a version, and that version is part
+// of each key in the group. Clearing a group just gives it a new version: the
+// old copies are never read again and expire on their own.
 const getVersionKey = (group: string): string => `${group}:version`;
 
 // FUNCTION
@@ -63,7 +65,7 @@ const getCacheVersion = async (group: string): Promise<string | null> => {
   }
 
   try {
-    // A group that was never cleared has no version yet
+    // A group that was not cleared recently has no version
     return (await redis.get(getVersionKey(group))) ?? "0";
   } catch (error) {
     console.error(`Redis version read failed for ${group}:`, error);
@@ -102,17 +104,28 @@ export const getOrSetCache = async <T>(
 };
 
 // FUNCTION
-// Clears every cached copy in the group. Call it after the database write is
-// saved. If Redis is unavailable, the old copies stay until their TTL ends.
-export const clearCacheGroup = async (group: string): Promise<void> => {
+const clearCacheGroup = async (group: string): Promise<void> => {
   if (redis.status !== "ready") {
     console.error(`Redis not ready, cache group ${group} was not cleared`);
     return;
   }
 
   try {
-    await redis.incr(getVersionKey(group));
+    // Random rather than a counter, so a version can never be reused
+    await redis.set(
+      getVersionKey(group),
+      randomUUID(),
+      "EX",
+      CACHE_VERSION_TTL_SECONDS,
+    );
   } catch (error) {
     console.error(`Redis cache clear failed for ${group}:`, error);
   }
+};
+
+// FUNCTION
+// Clears every cached copy in the given groups. Call it after the database
+// write is saved. If Redis is unavailable, the old copies stay until their TTL ends.
+export const clearCacheGroups = async (groups: string[]): Promise<void> => {
+  await Promise.all(groups.map(clearCacheGroup));
 };

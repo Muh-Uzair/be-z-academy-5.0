@@ -11,6 +11,8 @@ import {
   UpdateEnrollmentProgressBody,
 } from "../types/enrollmentType";
 import sendResponse from "../utils/sendResponse";
+import { clearCacheGroups } from "../utils/redisUtil";
+import { getStudentDashboardCacheGroup } from "../keys/dashboardKey";
 
 export const getEnrollments = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
@@ -60,6 +62,7 @@ export const updateEnrollmentProgress = catchAsync(
       lastPositionInSeconds,
       { userId, role },
     );
+    await clearCacheGroups([getStudentDashboardCacheGroup(userId)]);
 
     sendResponse(res, 200, {
       status: "success",

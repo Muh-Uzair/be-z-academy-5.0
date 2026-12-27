@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import catchAsync from "../utils/catchAsync";
+import { Role } from "../models/userModel";
 import {
   getInstructorsService,
   getPublicInstructorsService,
@@ -21,6 +22,14 @@ import {
   UploadAvatarBody,
 } from "../types/userType";
 import sendResponse from "../utils/sendResponse";
+import { clearCacheGroups, getOrSetCache } from "../utils/redisUtil";
+import {
+  PUBLIC_INSTRUCTORS_CACHE_GROUP,
+  getPublicInstructorsKey,
+} from "../keys/userKey";
+import { PUBLIC_COURSES_CACHE_GROUP } from "../keys/courseKey";
+import { PUBLIC_REVIEWS_CACHE_GROUP } from "../keys/reviewKey";
+import { CACHE_TTL_SECONDS } from "../constants/globalConstants";
 
 export const getInstructors = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
@@ -44,7 +53,12 @@ export const getPublicInstructors = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
     const query = req.validatedQuery as GetInstructorsQuery;
 
-    const { instructors, pagination } = await getPublicInstructorsService(query);
+    const { instructors, pagination } = await getOrSetCache(
+      PUBLIC_INSTRUCTORS_CACHE_GROUP,
+      getPublicInstructorsKey(query),
+      CACHE_TTL_SECONDS,
+      () => getPublicInstructorsService(query),
+    );
 
     sendResponse(res, 200, {
       status: "success",
@@ -109,6 +123,20 @@ export const updateProfile = catchAsync(
 
     const user = await updateOwnProfileService(id, role, body);
 
+    // Public reviews include the student's name and avatar
+    if (role === Role.Student) {
+      await clearCacheGroups([PUBLIC_REVIEWS_CACHE_GROUP]);
+    }
+
+    // Public courses and reviews include the instructor's details
+    if (role === Role.Instructor) {
+      await clearCacheGroups([
+        PUBLIC_INSTRUCTORS_CACHE_GROUP,
+        PUBLIC_COURSES_CACHE_GROUP,
+        PUBLIC_REVIEWS_CACHE_GROUP,
+      ]);
+    }
+
     sendResponse(res, 200, {
       status: "success",
       message: "Profile updated successfully",
@@ -141,6 +169,11 @@ export const updateUserVerification = catchAsync(
       role,
       body,
     );
+    await clearCacheGroups([
+      PUBLIC_INSTRUCTORS_CACHE_GROUP,
+      PUBLIC_COURSES_CACHE_GROUP,
+      PUBLIC_REVIEWS_CACHE_GROUP,
+    ]);
 
     sendResponse(res, 200, {
       status: "success",
