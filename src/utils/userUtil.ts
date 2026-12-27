@@ -1,5 +1,7 @@
+import type { ClientSession, HydratedDocument } from "mongoose";
 import AppError from "./appError";
-import { Role } from "../models/userModel";
+import UserModel, { Role } from "../models/userModel";
+import type { PublicUserFields } from "../types/userType";
 import { getPublicS3Url } from "./s3Util";
 
 export const formatUserAvatarUrl = (user: any) => {
@@ -49,4 +51,26 @@ export const verifyUserViewAccessOrThrow = (
       `You do not have permission to view this ${targetRole}'s details`,
     );
   }
+};
+
+export const updateUserOrThrow = async (
+  id: string,
+  updateData: Record<string, unknown>,
+  session?: ClientSession,
+): Promise<HydratedDocument<PublicUserFields>> => {
+  // Step 1: Apply the update, restricted to the same public projection as
+  // every other user-facing read, since only `password` has `select: false`
+  // and findByIdAndUpdate would otherwise return otp/stripe/internal fields
+  const updatedUser = await UserModel.findByIdAndUpdate(id, updateData, {
+    new: true,
+    runValidators: true,
+    session,
+  }).select(USER_PUBLIC_PROJECTION);
+
+  // Step 2: Ensure the user existed
+  if (!updatedUser) {
+    throw new AppError(404, "User not found");
+  }
+
+  return updatedUser;
 };

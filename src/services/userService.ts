@@ -1,4 +1,4 @@
-import { HydratedDocument, PipelineStage, type ClientSession } from "mongoose";
+import { PipelineStage } from "mongoose";
 import { randomUUID } from "crypto";
 import UserModel, { Role } from "../models/userModel";
 import AppError from "../utils/appError";
@@ -16,7 +16,6 @@ import {
   UpdateProfileBody,
   UploadAvatarBody,
   PublicUser,
-  PublicUserFields,
   UserDetails,
   InstructorListItem,
   StudentListItem,
@@ -34,6 +33,7 @@ import { withMongoTransaction } from "../utils/mongoTransaction";
 import {
   USER_PUBLIC_PROJECTION,
   formatUserAvatarUrl,
+  updateUserOrThrow,
 } from "../utils/userUtil";
 import { USER_LIST_PROJECTION } from "../pipelines/userPipeline";
 
@@ -228,29 +228,6 @@ export const getUserDetailsService = async (
 };
 
 // FUNCTION
-export const updateUserService = async (
-  id: string,
-  updateData: Record<string, unknown>,
-  session?: ClientSession,
-): Promise<HydratedDocument<PublicUserFields>> => {
-  // Step 1: Apply the update, restricted to the same public projection as
-  // every other user-facing read, since only `password` has `select: false`
-  // and findByIdAndUpdate would otherwise return otp/stripe/internal fields
-  const updatedUser = await UserModel.findByIdAndUpdate(id, updateData, {
-    new: true,
-    runValidators: true,
-    session,
-  }).select(USER_PUBLIC_PROJECTION);
-
-  // Step 2: Ensure the user existed
-  if (!updatedUser) {
-    throw new AppError(404, "User not found");
-  }
-
-  return updatedUser;
-};
-
-// FUNCTION
 export const getOwnProfileService = async (
   id: string,
 ): Promise<PublicUser> => {
@@ -290,7 +267,7 @@ export const updateOwnProfileService = async (
   }
 
   // Step 3: Apply the update
-  const updatedUser = await updateUserService(id, body);
+  const updatedUser = await updateUserOrThrow(id, body);
   return formatUserAvatarUrl(updatedUser);
 };
 
@@ -315,7 +292,7 @@ export const updateUserVerificationService = async (
     }
 
     setStep("updating the user's verification status");
-    const updatedUser = await updateUserService(
+    const updatedUser = await updateUserOrThrow(
       id,
       {
         ...body,

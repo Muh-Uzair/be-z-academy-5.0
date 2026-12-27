@@ -15,7 +15,7 @@ import {
 } from "./s3Service";
 import { buildS3ObjectKey, getPublicS3Url } from "../utils/s3Util";
 import { ENROLLMENT_WATCH_COMPLETION_THRESHOLD_PERCENTAGE } from "../constants/enrollmentConstant";
-import { processRefundCleanupService } from "./stripeService";
+import { processRefundCleanup } from "../utils/stripeUtil";
 import {
   CreateCourseBody,
   UpdateCourseBody,
@@ -1015,7 +1015,7 @@ export const requestCourseRefundService = async (
   // remove review, and mark transaction as refunded. This guarantees that the student
   // loses access immediately even if the Stripe webhook delivery fails or is delayed.
   // The charge.refunded webhook handler acts as an idempotent backup.
-  await processRefundCleanupService(transaction);
+  await processRefundCleanup(transaction);
 };
 
 // FUNCTION
