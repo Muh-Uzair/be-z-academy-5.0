@@ -34,8 +34,15 @@ import {
   GetPublicCoursesQuery,
 } from "../types/courseType";
 import sendResponse from "../utils/sendResponse";
-import { getFromCache, setInCache } from "../utils/redisUtil";
-import { getPublicCoursesKey } from "../keys/courseKey";
+import { clearCacheGroup, getOrSetCache } from "../utils/redisUtil";
+import {
+  FEATURED_COURSES_KEY,
+  PUBLIC_COURSES_CACHE_GROUP,
+  TRENDING_COURSES_KEY,
+  getPublicCourseDetailsKey,
+  getPublicCoursesKey,
+} from "../keys/courseKey";
+import { CATEGORIES_CACHE_GROUP } from "../keys/categoryKey";
 import { CACHE_TTL_SECONDS } from "../constants/globalConstants";
 
 export const uploadCourseThumbnail = catchAsync(
@@ -74,6 +81,8 @@ export const createCourse = catchAsync(
     const instructorId = req.user!.id;
 
     const course = await createCourseService(instructorId, body);
+    // A new course is unverified, so only the category course counts change
+    await clearCacheGroup(CATEGORIES_CACHE_GROUP);
 
     sendResponse(res, 201, {
       status: "success",
@@ -139,30 +148,29 @@ export const getPublicCourses = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
     const query = req.validatedQuery as GetPublicCoursesQuery;
 
-    const cacheKey = getPublicCoursesKey(query);
-
-    let result =
-      await getFromCache<
-        Awaited<ReturnType<typeof getPublicCoursesService>>
-      >(cacheKey);
-
-    if (!result) {
-      result = await getPublicCoursesService(query);
-      // Not awaited: the response shouldn't wait for the cache write
-      void setInCache(cacheKey, result, CACHE_TTL_SECONDS);
-    }
+    const { courses, pagination } = await getOrSetCache(
+      PUBLIC_COURSES_CACHE_GROUP,
+      getPublicCoursesKey(query),
+      CACHE_TTL_SECONDS,
+      () => getPublicCoursesService(query),
+    );
 
     sendResponse(res, 200, {
       status: "success",
       message: "Courses fetched successfully",
-      data: { courses: result.courses, pagination: result.pagination },
+      data: { courses, pagination },
     });
   },
 );
 
 export const getFeaturedCourses = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
-    const courses = await getFeaturedCoursesService();
+    const courses = await getOrSetCache(
+      PUBLIC_COURSES_CACHE_GROUP,
+      FEATURED_COURSES_KEY,
+      CACHE_TTL_SECONDS,
+      getFeaturedCoursesService,
+    );
 
     sendResponse(res, 200, {
       status: "success",
@@ -174,7 +182,12 @@ export const getFeaturedCourses = catchAsync(
 
 export const getTrendingCourses = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
-    const courses = await getTrendingCoursesService();
+    const courses = await getOrSetCache(
+      PUBLIC_COURSES_CACHE_GROUP,
+      TRENDING_COURSES_KEY,
+      CACHE_TTL_SECONDS,
+      getTrendingCoursesService,
+    );
 
     sendResponse(res, 200, {
       status: "success",
@@ -203,7 +216,12 @@ export const getPublicCourseDetails = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
     const { id } = req.validatedParams as CourseIdParams;
 
-    const course = await getPublicCourseDetailsService(id);
+    const course = await getOrSetCache(
+      PUBLIC_COURSES_CACHE_GROUP,
+      getPublicCourseDetailsKey(id),
+      CACHE_TTL_SECONDS,
+      () => getPublicCourseDetailsService(id),
+    );
 
     sendResponse(res, 200, {
       status: "success",
@@ -220,6 +238,10 @@ export const updateCourse = catchAsync(
     const instructorId = req.user!.id;
 
     const course = await updateCourseService(id, instructorId, body);
+    await Promise.all([
+      clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP),
+      clearCacheGroup(CATEGORIES_CACHE_GROUP),
+    ]);
 
     sendResponse(res, 200, {
       status: "success",
@@ -235,6 +257,7 @@ export const updateCourseVerification = catchAsync(
     const body = req.validatedBody as UpdateCourseVerificationBody;
 
     const course = await updateCourseVerificationService(id, body);
+    await clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP);
 
     sendResponse(res, 200, {
       status: "success",
@@ -267,6 +290,10 @@ export const deleteCourse = catchAsync(
     const instructorId = req.user!.id;
 
     await deleteCourseService(id, instructorId);
+    await Promise.all([
+      clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP),
+      clearCacheGroup(CATEGORIES_CACHE_GROUP),
+    ]);
 
     sendResponse(res, 200, {
       status: "success",
@@ -282,6 +309,7 @@ export const requestCourseRefund = catchAsync(
     const studentId = req.user!.id;
 
     await requestCourseRefundService(studentId, id);
+    await clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP);
 
     sendResponse(res, 200, {
       status: "success",

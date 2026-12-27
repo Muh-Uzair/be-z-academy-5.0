@@ -24,6 +24,7 @@ import {
   getCategoriesKey,
   getCategoryDetailsKey,
 } from "../keys/categoryKey";
+import { PUBLIC_COURSES_CACHE_GROUP } from "../keys/courseKey";
 import { CACHE_TTL_SECONDS } from "../constants/globalConstants";
 
 export const uploadCategoryImage = catchAsync(
@@ -117,7 +118,11 @@ export const updateCategory = catchAsync(
     const body = req.validatedBody as UpdateCategoryBody;
 
     const category = await updateCategoryService(id, body);
-    await clearCacheGroup(CATEGORIES_CACHE_GROUP);
+    // Public courses include their category details
+    await Promise.all([
+      clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP),
+      clearCacheGroup(CATEGORIES_CACHE_GROUP),
+    ]);
 
     sendResponse(res, 200, {
       status: "success",

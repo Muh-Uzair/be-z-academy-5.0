@@ -11,6 +11,8 @@ import {
   handlePaymentIntentFailedService,
   handleChargeRefundedService,
 } from "../services/stripeService";
+import { clearCacheGroup } from "../utils/redisUtil";
+import { PUBLIC_COURSES_CACHE_GROUP } from "../keys/courseKey";
 
 export const handleStripeWebhook = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
@@ -69,6 +71,7 @@ export const handleStripeWebhook = catchAsync(
       const paymentIntent = event.data.object as Stripe.PaymentIntent;
       console.log("Payment intent succeeded:", paymentIntent.id);
       await handlePaymentIntentSucceededService(paymentIntent);
+      await clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP);
     }
     // A course purchase payment attempt failed (e.g. card declined)
     else if (event.type === "payment_intent.payment_failed") {
@@ -81,6 +84,7 @@ export const handleStripeWebhook = catchAsync(
       const charge = event.data.object as Stripe.Charge;
       console.log("Charge refunded:", charge.id);
       await handleChargeRefundedService(charge);
+      await clearCacheGroup(PUBLIC_COURSES_CACHE_GROUP);
     }
     // Any other Stripe event type we don't act on
     else {
