@@ -5,6 +5,8 @@ import { env } from "./env";
 const redis = new Redis(env.REDIS_URL, {
   // Fail a command after 3 reconnect attempts instead of leaving requests waiting
   maxRetriesPerRequest: 3,
+  // Give up on a command if Redis doesn't reply in time, so requests don't hang
+  commandTimeout: 300,
 });
 
 redis.on("ready", () => {
