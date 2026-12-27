@@ -213,13 +213,18 @@ export const updateReviewService = async (
     runValidators: true,
   });
 
-  // Step 3: Keep the course's averageRating/totalReviews in sync (only
+  // Step 3: The review can be deleted (by an admin or a refund) after Step 1
+  if (!updatedReview) {
+    throw new AppError(404, "Review not found");
+  }
+
+  // Step 4: Keep the course's averageRating/totalReviews in sync (only
   // needed when rating changed, but recalculating is cheap and always safe)
   if (body.rating !== undefined) {
     await recalculateCourseRatingStats(review.course.toString());
   }
 
-  return updatedReview!;
+  return updatedReview;
 };
 
 // FUNCTION
