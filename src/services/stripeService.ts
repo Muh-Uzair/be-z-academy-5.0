@@ -203,19 +203,21 @@ export const handlePaymentIntentFailedService = async (
 export const processRefundCleanupService = async (
   transaction: RefundTransaction,
 ): Promise<void> => {
-  // Step 1: Guard against processing the same refund twice
-  if (transaction.paymentStatus === "refunded") {
+  // Step 1: Atomically mark the transaction as refunded. The refund API and the
+  // charge.refunded webhook can run this at the same time, and the transaction
+  // passed in may be outdated, so the database decides which one continues.
+  const { modifiedCount } = await TransactionModel.updateOne(
+    { _id: transaction._id, paymentStatus: { $ne: "refunded" } },
+    { $set: { paymentStatus: "refunded" } },
+  );
+
+  // Step 2: Nothing was updated, so the other caller is already handling it
+  if (modifiedCount === 0) {
     console.log(
       `Transaction ${transaction.transactionId ?? transaction._id} already marked as refunded. Skipping.`,
     );
     return;
   }
-
-  // Step 2: Mark the transaction as refunded
-  await TransactionModel.updateOne(
-    { _id: transaction._id },
-    { $set: { paymentStatus: "refunded" } },
-  );
 
   // Step 3: Delete the enrollment so the student loses access to the course immediately
   await EnrollmentModel.deleteOne({
