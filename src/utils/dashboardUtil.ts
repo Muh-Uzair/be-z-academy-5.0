@@ -21,6 +21,9 @@ import type {
   StudentContinueWatchingItem,
   StudentRecentTransaction,
   StudentRecentReview,
+  PopulatedEnrollment,
+  PopulatedReview,
+  PopulatedTransaction,
 } from "../types/dashboardType";
 
 // ─── Helper : Date Range ──────────────────────────────────────────────────────
@@ -526,14 +529,14 @@ export const getInstructorRecentReviews = async (
     .limit(5)
     .lean();
 
-  return reviews.map((r: any) => {
+  return (reviews as unknown as PopulatedReview[]).map((r) => {
     const userWithAvatar = r.reviewBy ? formatUserAvatarUrl(r.reviewBy) : null;
     return {
       reviewId: r._id.toString(),
       courseId: r.course?._id?.toString() ?? "",
       courseTitle: r.course?.title ?? "Unknown Course",
       studentName: r.reviewBy?.fullName ?? "Anonymous",
-      studentAvatarUrl: userWithAvatar?.avatarUrl ?? null,
+      studentAvatarUrl: userWithAvatar?.avatar ?? null,
       rating: r.rating,
       review: r.feedback,
       feedback: r.feedback,
@@ -631,7 +634,7 @@ export const getStudentContinueWatching = async (
     allEnrollments = [...allEnrollments, ...additional];
   }
 
-  return allEnrollments.map((e: any) => {
+  return (allEnrollments as unknown as PopulatedEnrollment[]).map((e) => {
     const course = e.course;
     const instructor = e.instructor
       ? formatUserAvatarUrl(e.instructor)
@@ -646,7 +649,7 @@ export const getStudentContinueWatching = async (
       title: course?.title ?? "Unknown Course",
       thumbnailUrl,
       instructorName: instructor?.fullName ?? "Unknown Instructor",
-      instructorAvatarUrl: instructor?.avatarUrl ?? null,
+      instructorAvatarUrl: instructor?.avatar ?? null,
       watchPercentage: e.watchPercentage ?? 0,
       totalDurationWatchedInMinutes: e.totalDurationWatchedInMinutes ?? 0,
       totalDurationInMinutes: course?.totalDurationInMinutes ?? 0,
@@ -672,7 +675,7 @@ export const getStudentRecentTransactions = async (
     .limit(5)
     .lean();
 
-  return transactions.map((t: any) => {
+  return (transactions as unknown as PopulatedTransaction[]).map((t) => {
     const course = t.course || t.courseDetails;
     const instructor = t.instructor
       ? formatUserAvatarUrl(t.instructor)
@@ -689,7 +692,7 @@ export const getStudentRecentTransactions = async (
       courseThumbnailUrl,
       isCourseDeleted: t.isCourseDeleted ?? false,
       instructorName: instructor?.fullName ?? "Unknown Instructor",
-      instructorAvatarUrl: instructor?.avatarUrl ?? null,
+      instructorAvatarUrl: instructor?.avatar ?? null,
       amountPaid: t.amountPaid,
       paymentStatus: t.paymentStatus,
       currency: t.currency ?? "usd",
@@ -715,7 +718,7 @@ export const getStudentRecentReviews = async (
     .limit(5)
     .lean();
 
-  return reviews.map((r: any) => {
+  return (reviews as unknown as PopulatedReview[]).map((r) => {
     const course = r.course;
     const instructor = r.instructor
       ? formatUserAvatarUrl(r.instructor)
@@ -730,7 +733,7 @@ export const getStudentRecentReviews = async (
       courseTitle: course?.title ?? "Unknown Course",
       courseThumbnailUrl,
       instructorName: instructor?.fullName ?? "Unknown Instructor",
-      instructorAvatarUrl: instructor?.avatarUrl ?? null,
+      instructorAvatarUrl: instructor?.avatar ?? null,
       rating: r.rating,
       review: r.feedback,
       feedback: r.feedback,

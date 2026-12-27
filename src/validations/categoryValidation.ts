@@ -6,6 +6,7 @@ import {
   CATEGORY_DESCRIPTION_MAX_LENGTH,
 } from "../constants/categoryConstant";
 import { MAX_PAGE_LIMIT } from "../constants/globalConstants";
+import { ALLOWED_IMAGE_FILE_TYPES } from "../constants/s3Constant";
 
 export const categoryIdParamsSchema = z
   .object({
@@ -57,8 +58,6 @@ export const updateCategorySchema = z
   .refine((data) => Object.keys(data).length > 0, {
     error: "At least one field must be provided to update the category",
   });
-
-const ALLOWED_IMAGE_FILE_TYPES = ["image/jpeg", "image/png"] as const;
 
 export const uploadCategoryImageSchema = z
   .object({

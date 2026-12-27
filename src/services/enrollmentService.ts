@@ -9,7 +9,7 @@ import {
   EnrollmentListItem,
   GetEnrollmentsQuery,
 } from "../types/enrollmentType";
-import { Pagination } from "../utils/sendResponse";
+import { Pagination } from "../response-types/userResponseTypes";
 import {
   verifyEnrollmentAccessOrThrow,
   withCourseThumbnailUrl,
@@ -20,7 +20,7 @@ import { ENROLLMENT_LOOKUP_STAGES } from "../pipelines/enrollmentPipeline";
 // FUNCTION
 export const getEnrollmentsService = async (
   query: GetEnrollmentsQuery,
-  user: { userId: string; role: string },
+  user: { userId: string; role: Role },
 ): Promise<{
   enrollments: EnrollmentListItem[];
   pagination: Pagination;
@@ -95,7 +95,7 @@ export const getEnrollmentsService = async (
 // FUNCTION
 export const getEnrollmentDetailsService = async (
   id: string,
-  user: { userId: string; role: string },
+  user: { userId: string; role: Role },
 ): Promise<EnrollmentListItem> => {
   // Step 1: Fetch the enrollment with every reference joined in place
   const pipeline: PipelineStage[] = [
@@ -121,7 +121,7 @@ export const getEnrollmentDetailsService = async (
 export const updateEnrollmentProgressService = async (
   id: string,
   lastPositionInSeconds: number,
-  user: { userId: string; role: string },
+  user: { userId: string; role: Role },
 ): Promise<HydratedDocument<EnrollmentType>> => {
   // Step 1: Fetch the raw enrollment (not the joined/read-only shape)
   const enrollment = await EnrollmentModel.findById(id);

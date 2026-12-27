@@ -8,14 +8,14 @@ import {
   ResetPasswordBody,
 } from "../types/authType";
 import AppError from "../utils/appError";
-import UserModel from "../models/userModel";
+import UserModel, { Role } from "../models/userModel";
 import { sendOtpEmail } from "../utils/email";
 import {
   signAccessToken,
   signRefreshToken,
   verifyRefreshToken,
 } from "../utils/jwt";
-import { USER_PUBLIC_PROJECTION } from "../utils/userUtil";
+import { USER_PUBLIC_PROJECTION } from "../constants/userConstant";
 import { withMongoTransaction } from "../utils/mongoTransaction";
 import {
   createOtpExpiry,
@@ -37,7 +37,7 @@ export const signupService = async (body: SignupBody): Promise<null> => {
   const hashedPassword = await hashPassword(body.password);
 
   // Step 3: Instructors are verified by Admin, not by OTP
-  if (body.role === "instructor") {
+  if (body.role === Role.Instructor) {
     await UserModel.create({
       ...body,
       password: hashedPassword,
@@ -171,7 +171,7 @@ export const signinService = async (
   // Step 3: Check if account is verified
   if (!user.isVerified) {
     const message =
-      user.role === "instructor"
+      user.role === Role.Instructor
         ? "Your account is pending Admin approval"
         : "Please verify your account before signing in";
     throw new AppError(403, message);

@@ -1,19 +1,5 @@
 import { Response } from "express";
-
-interface Pagination {
-  page: number;
-  limit: number;
-  totalDocuments: number;
-  totalPages: number;
-  hasNextPage: boolean;
-  hasPrevPage: boolean;
-}
-
-interface ApiResponse {
-  status: "success" | "fail" | "error";
-  message: string;
-  data: unknown;
-}
+import type { ApiResponse } from "../types/globalType";
 
 const sendResponse = (
   res: Response,
@@ -24,4 +10,3 @@ const sendResponse = (
 };
 
 export default sendResponse;
-export type { ApiResponse, Pagination };

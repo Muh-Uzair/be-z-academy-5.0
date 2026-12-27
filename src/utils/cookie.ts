@@ -1,8 +1,9 @@
 import { Response } from "express";
 import { env } from "../lib/env";
-
-const ACCESS_TOKEN_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const REFRESH_TOKEN_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+import {
+  ACCESS_TOKEN_MAX_AGE_IN_MS,
+  REFRESH_TOKEN_MAX_AGE_IN_MS,
+} from "../constants/authConstant";
 
 const setAuthCookies = (
   res: Response,
@@ -15,14 +16,14 @@ const setAuthCookies = (
     httpOnly: true,
     secure: isProduction,
     sameSite: "strict",
-    maxAge: ACCESS_TOKEN_MAX_AGE_MS,
+    maxAge: ACCESS_TOKEN_MAX_AGE_IN_MS,
   });
 
   res.cookie("refreshToken", refreshToken, {
     httpOnly: true,
     secure: isProduction,
     sameSite: "strict",
-    maxAge: REFRESH_TOKEN_MAX_AGE_MS,
+    maxAge: REFRESH_TOKEN_MAX_AGE_IN_MS,
   });
 };
 

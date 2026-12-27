@@ -30,7 +30,7 @@ export const signup = catchAsync(
     const data = await signupService(body);
 
     const message =
-      body.role === "instructor"
+      body.role === Role.Instructor
         ? "Signup successful, your account will be reviewed by an Admin before you can sign in"
         : "Signup successful, please check your email for the OTP";
 

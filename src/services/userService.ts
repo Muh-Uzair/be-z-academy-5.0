@@ -6,7 +6,7 @@ import { verifyUserViewAccessOrThrow } from "../utils/userUtil";
 import { sendVerificationStatusEmail } from "../utils/email";
 import { PROFILE_UPDATABLE_FIELDS } from "../constants/userConstant";
 import APIFeatures from "../utils/apiFeatures";
-import { Pagination } from "../utils/sendResponse";
+import { Pagination } from "../response-types/userResponseTypes";
 import { Types } from "mongoose";
 import EnrollmentModel from "../models/enrollmentModel";
 import {
@@ -16,6 +16,7 @@ import {
   UpdateProfileBody,
   UploadAvatarBody,
   PublicUser,
+  PublicUserRecord,
   UserDetails,
   InstructorListItem,
   StudentListItem,
@@ -28,13 +29,10 @@ import { buildS3ObjectKey } from "../utils/s3Util";
 import {
   USER_AVATAR_S3_FOLDER,
   USER_MAX_AVATAR_SIZE_IN_BYTES,
+  USER_PUBLIC_PROJECTION,
 } from "../constants/userConstant";
 import { withMongoTransaction } from "../utils/mongoTransaction";
-import {
-  USER_PUBLIC_PROJECTION,
-  formatUserAvatarUrl,
-  updateUserOrThrow,
-} from "../utils/userUtil";
+import { formatUserAvatarUrl, updateUserOrThrow } from "../utils/userUtil";
 import { USER_LIST_PROJECTION } from "../pipelines/userPipeline";
 
 // FUNCTION
@@ -76,12 +74,12 @@ export const getInstructorsService = async (
       .paginate()
       .exec();
 
-    return { instructors: instructors.map(formatUserAvatarUrl), pagination };
+    return { instructors: instructors.map(formatUserAvatarUrl<PublicUserRecord>), pagination };
   }
 
   // Step 2: Admin - scope to the instructor role and strip sensitive/internal fields by default
   const basePipeline: PipelineStage[] = [
-    { $match: { role: "instructor" } },
+    { $match: { role: Role.Instructor } },
     USER_LIST_PROJECTION,
   ];
 
@@ -97,7 +95,7 @@ export const getInstructorsService = async (
     .paginate()
     .exec();
 
-  return { instructors: instructors.map(formatUserAvatarUrl), pagination };
+  return { instructors: instructors.map(formatUserAvatarUrl<PublicUserRecord>), pagination };
 };
 
 // FUNCTION
@@ -109,7 +107,7 @@ export const getPublicInstructorsService = async (
 }> => {
   // Public - scope to the instructor role and verified status, stripping sensitive fields
   const basePipeline: PipelineStage[] = [
-    { $match: { role: "instructor", isVerified: true } },
+    { $match: { role: Role.Instructor, isVerified: true } },
     USER_LIST_PROJECTION,
   ];
 
@@ -124,7 +122,7 @@ export const getPublicInstructorsService = async (
     .paginate()
     .exec();
 
-  return { instructors: instructors.map(formatUserAvatarUrl), pagination };
+  return { instructors: instructors.map(formatUserAvatarUrl<PublicUserRecord>), pagination };
 };
 
 // FUNCTION
@@ -151,7 +149,7 @@ export const getStudentsService = async (
       },
       { $unwind: "$student" },
       { $replaceRoot: { newRoot: "$student" } },
-      { $match: { role: "student" } },
+      { $match: { role: Role.Student } },
       USER_LIST_PROJECTION,
     ];
 
@@ -166,12 +164,12 @@ export const getStudentsService = async (
       .paginate()
       .exec();
 
-    return { students: students.map(formatUserAvatarUrl), pagination };
+    return { students: students.map(formatUserAvatarUrl<PublicUserRecord>), pagination };
   }
 
   // Step 2: Admin - scope to all registered students in UserModel
   const basePipeline: PipelineStage[] = [
-    { $match: { role: "student" } },
+    { $match: { role: Role.Student } },
     USER_LIST_PROJECTION,
   ];
 
@@ -186,7 +184,7 @@ export const getStudentsService = async (
     .paginate()
     .exec();
 
-  return { students: students.map(formatUserAvatarUrl), pagination };
+  return { students: students.map(formatUserAvatarUrl<PublicUserRecord>), pagination };
 };
 
 // FUNCTION
@@ -224,7 +222,7 @@ export const getUserDetailsService = async (
     throw new AppError(404, `${role} not found`);
   }
 
-  return formatUserAvatarUrl(user);
+  return formatUserAvatarUrl<PublicUserRecord>(user);
 };
 
 // FUNCTION
@@ -235,7 +233,7 @@ export const getOwnProfileService = async (
   if (!user) {
     throw new AppError(404, "User not found");
   }
-  return formatUserAvatarUrl(user);
+  return formatUserAvatarUrl<PublicUserRecord>(user);
 };
 
 // FUNCTION

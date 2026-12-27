@@ -78,14 +78,17 @@ app.use((req, res, next) => {
 
 // Data sanitization against XSS
 app.use((req, res, next) => {
-  const sanitizeObject = (obj: any) => {
+  const sanitizeObject = (
+    obj: Record<string, unknown> | null | undefined,
+  ): void => {
     if (!obj) return;
     for (const key in obj) {
       if (Object.prototype.hasOwnProperty.call(obj, key)) {
-        if (typeof obj[key] === "string") {
-          obj[key] = xssClean(obj[key]);
-        } else if (typeof obj[key] === "object") {
-          sanitizeObject(obj[key]);
+        const value = obj[key];
+        if (typeof value === "string") {
+          obj[key] = xssClean(value);
+        } else if (typeof value === "object") {
+          sanitizeObject(value as Record<string, unknown> | null);
         }
       }
     }

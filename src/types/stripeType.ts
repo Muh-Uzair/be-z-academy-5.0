@@ -1,12 +1,15 @@
+import type { Types } from "mongoose";
+
 export interface StripeOnboardingLink {
   url: string;
 }
 
 export interface RefundTransaction {
-  _id: any;
+  _id: Types.ObjectId;
   transactionId?: string;
-  student: any;
-  course: any;
+  student: Types.ObjectId;
+  // Null once the course has been deleted
+  course: Types.ObjectId | null;
   instructorRevenue: number;
   adminCommission: number;
   paymentStatus?: string;

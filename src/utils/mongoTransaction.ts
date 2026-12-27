@@ -1,8 +1,6 @@
 import mongoose, { type ClientSession } from "mongoose";
 import AppError from "./appError";
-
-const getErrorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+import { getErrorMessage } from "./errorUtil";
 
 export const withMongoTransaction = async <T>(
   operation: (

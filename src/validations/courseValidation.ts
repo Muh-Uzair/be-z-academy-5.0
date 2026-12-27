@@ -8,6 +8,10 @@ import {
   COURSE_VERIFICATION_REJECTION_REASON_MAX_LENGTH,
 } from "../constants/courseConstant";
 import { MAX_PAGE_LIMIT } from "../constants/globalConstants";
+import {
+  ALLOWED_IMAGE_FILE_TYPES,
+  ALLOWED_VIDEO_FILE_TYPES,
+} from "../constants/s3Constant";
 
 export const courseIdParamsSchema = z
   .object({
@@ -115,8 +119,6 @@ export const updateCourseSchema = z
     },
   );
 
-const ALLOWED_IMAGE_FILE_TYPES = ["image/jpeg", "image/png"] as const;
-
 export const uploadCourseThumbnailSchema = z
   .object({
     fileName: z.string().trim().min(1, { error: "File name is required" }),
@@ -125,8 +127,6 @@ export const uploadCourseThumbnailSchema = z
     }),
   })
   .strict();
-
-const ALLOWED_VIDEO_FILE_TYPES = ["video/mp4", "video/webm"] as const;
 
 export const uploadCourseVideoSchema = z
   .object({

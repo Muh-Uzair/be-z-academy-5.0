@@ -1,14 +1,10 @@
 import jwt from "jsonwebtoken";
 import { env } from "../lib/env";
-import { Role } from "../models/userModel";
-
-interface TokenPayload {
-  id: string;
-  role: Role;
-}
-
-const ACCESS_TOKEN_EXPIRES_IN = "7d";
-const REFRESH_TOKEN_EXPIRES_IN = "30d";
+import {
+  ACCESS_TOKEN_EXPIRES_IN,
+  REFRESH_TOKEN_EXPIRES_IN,
+} from "../constants/authConstant";
+import type { TokenPayload } from "../types/authType";
 
 const signAccessToken = (payload: TokenPayload): string => {
   return jwt.sign(payload, env.JWT_ACCESS_SECRET, {
@@ -35,7 +31,4 @@ export {
   signRefreshToken,
   verifyAccessToken,
   verifyRefreshToken,
-  ACCESS_TOKEN_EXPIRES_IN,
-  REFRESH_TOKEN_EXPIRES_IN,
 };
-export type { TokenPayload };

@@ -13,8 +13,8 @@ export type DashboardPeriod = "week" | "month" | "year";
 //   year  → { January: 0, February: 0, ..., December: 0 }
 export type TrendRecord = Record<string, number>;
 
-// Note: every *AvatarUrl field in this file is currently always null — the
-// backend reads a property formatUserAvatarUrl never sets (see the guide).
+// Note: an *AvatarUrl field is null when the user has no avatar or their
+// account no longer exists.
 
 // ─── Admin Dashboard ──────────────────────────────────────────────────────────
 

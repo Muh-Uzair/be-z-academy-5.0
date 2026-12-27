@@ -4,6 +4,7 @@ import { stripe } from "../lib/stripe";
 import { env } from "../lib/env";
 import catchAsync from "../utils/catchAsync";
 import AppError from "../utils/appError";
+import { getErrorMessage } from "../utils/errorUtil";
 import sendResponse from "../utils/sendResponse";
 import {
   handleAccountUpdatedEventService,
@@ -52,7 +53,7 @@ export const handleStripeWebhook = catchAsync(
         signature,
         env.STRIPE_WEBHOOK_SECRET,
       );
-    } catch (err: any) {
+    } catch (err) {
       // If that fails, try verifying with the connected account secret (handles instructor onboarding)
       if (env.STRIPE_CONNECT_WEBHOOK_SECRET) {
         try {
@@ -61,19 +62,19 @@ export const handleStripeWebhook = catchAsync(
             signature,
             env.STRIPE_CONNECT_WEBHOOK_SECRET,
           );
-        } catch (connectErr: any) {
+        } catch (connectErr) {
           console.error(
             "Stripe webhook signature verification failed for both secrets:",
-            err.message,
+            getErrorMessage(err),
             "|",
-            connectErr.message,
+            getErrorMessage(connectErr),
           );
           throw new AppError(400, "Invalid Stripe webhook signature");
         }
       } else {
         console.error(
           "Stripe webhook signature verification failed (no connect secret configured):",
-          err.message,
+          getErrorMessage(err),
         );
         throw new AppError(400, "Invalid Stripe webhook signature");
       }

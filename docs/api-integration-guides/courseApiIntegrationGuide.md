@@ -437,6 +437,8 @@ HTTP `200`
 
 Instructor only, and only the course's own instructor. Deletes the course document and both its S3 objects (thumbnail + video).
 
+Unfinished payments for the course (`pending`, or `failed` ones that could still be retried) are canceled on Stripe first and end up `failed`. A student who is on the payment form at that moment can no longer pay. The course is not deleted if a payment is already being processed or can't be canceled, but payments canceled before that point stay canceled; those students can start checkout again.
+
 Before deletion, the service snapshots the complete course metadata into `courseDetails`, sets `isCourseDeleted: true`, and clears `course: null` on all existing transaction records referencing this course. This guarantees that historical transactions remain intact and readable without broken references or client crashes.
 
 ### URL params
@@ -462,7 +464,9 @@ HTTP `200`
 | HTTP status | Message | When |
 | --- | --- | --- |
 | 400 | `Invalid value "<value>" for field "_id"` | `id` is not a valid Mongo ObjectId. |
-| 400 | `Cannot delete course because students are enrolled in it` | One or more students are currently enrolled in the course. |
+| 400 | `Cannot delete course because it has pending payments` | Stripe is processing a payment for the course, or one just succeeded. |
+| 400 | `Cannot delete course because students are enrolled in it` | One or more students are currently enrolled in the course, or have paid for it. |
+| 502 | `Unable to cancel the course's unfinished payments. Please try again later` | Stripe could not be reached or refused to cancel a payment. The course is not deleted. |
 | 401 | *(see auth guide `/me` 401 rows)* | Access-token cookie missing/invalid/expired. |
 | 403 | `You do not have permission to access this course` | Caller is not the course's owning instructor. |
 | 404 | `Course not found` | No course exists with that `id`. |

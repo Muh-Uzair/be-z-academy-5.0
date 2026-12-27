@@ -15,7 +15,10 @@ import {
 } from "./s3Service";
 import { buildS3ObjectKey, getPublicS3Url } from "../utils/s3Util";
 import { ENROLLMENT_WATCH_COMPLETION_THRESHOLD_PERCENTAGE } from "../constants/enrollmentConstant";
-import { processRefundCleanup } from "../utils/stripeUtil";
+import {
+  cancelUnfinishedPayments,
+  processRefundCleanup,
+} from "../utils/stripeUtil";
 import {
   CreateCourseBody,
   UpdateCourseBody,
@@ -27,11 +30,12 @@ import {
   CourseWithUrls,
   CourseAggregateItem,
   PublicCourseAggregateItem,
+  CertificateEnrollment,
   CourseCertificate,
   CourseRefundEligibility,
   CourseWithVideoUrl,
 } from "../types/courseType";
-import { Pagination } from "../utils/sendResponse";
+import { Pagination } from "../response-types/userResponseTypes";
 import {
   COURSE_MAX_VIDEO_SIZE_IN_BYTES,
   COURSE_MAX_IMAGE_SIZE_IN_BYTES,
@@ -194,7 +198,7 @@ export const createCoursePaymentIntentService = async (
 
   // Step 6: Create a pending Transaction record now, keyed by the
   // PaymentIntent id, so a record exists even before Stripe confirms payment
-  await TransactionModel.create({
+  const transaction = await TransactionModel.create({
     transactionId: paymentIntent.id,
     student: studentId,
     course: courseId,
@@ -207,7 +211,25 @@ export const createCoursePaymentIntentService = async (
     currency: "usd",
   });
 
-  // Step 7: Return the client secret (and any other data the browser needs
+  // Step 7: The instructor may have deleted the course since Step 1. The student
+  // hasn't received the client secret yet, so this payment can't be made.
+  const courseStillExists = await CourseModel.exists({ _id: courseId });
+
+  if (!courseStillExists) {
+    try {
+      await cancelUnfinishedPayments({ _id: transaction._id });
+    } catch (err) {
+      console.error(
+        `Failed to cancel PaymentIntent ${paymentIntent.id} of a deleted course:`,
+        err,
+      );
+    }
+
+    await TransactionModel.deleteOne({ _id: transaction._id });
+    throw new AppError(404, "Course not found");
+  }
+
+  // Step 8: Return the client secret (and any other data the browser needs
   // to confirm the payment) to the controller
   return { clientSecret: paymentIntent.client_secret };
 };
@@ -281,7 +303,7 @@ export const createCourseService = async (
 // FUNCTION
 export const getCoursesService = async (
   query: GetCoursesQuery,
-  user: { id: string; role: string },
+  user: { id: string; role: Role },
   additionalBasePipeline: PipelineStage[] = [],
 ): Promise<{
   courses: Array<Omit<CourseAggregateItem, "videoKey"> & { videoUrl: string }>;
@@ -399,7 +421,7 @@ export const getCoursesService = async (
 export const getStudentCoursesService = async (
   studentId: string,
   query: GetCoursesQuery,
-  requester: { id: string; role: string },
+  requester: { id: string; role: Role },
 ): Promise<{
   courses: Array<Omit<CourseAggregateItem, "videoKey"> & { videoUrl: string }>;
   pagination: Pagination;
@@ -434,7 +456,7 @@ export const getStudentCoursesService = async (
 export const getInstructorCoursesService = async (
   instructorId: string,
   query: GetCoursesQuery,
-  requester: { id: string; role: string },
+  requester: { id: string; role: Role },
 ): Promise<{
   courses: Array<Omit<CourseAggregateItem, "videoKey"> & { videoUrl: string }>;
   pagination: Pagination;
@@ -471,9 +493,10 @@ export const getPublicCoursesService = async (
 
   // Add range filters directly to the base match stage
   if (query.minPrice !== undefined || query.maxPrice !== undefined) {
-    matchStage.price = {};
-    if (query.minPrice !== undefined) (matchStage.price as any).$gte = query.minPrice;
-    if (query.maxPrice !== undefined) (matchStage.price as any).$lte = query.maxPrice;
+    matchStage.price = {
+      ...(query.minPrice !== undefined && { $gte: query.minPrice }),
+      ...(query.maxPrice !== undefined && { $lte: query.maxPrice }),
+    };
   }
 
   if (query.minRating !== undefined) {
@@ -481,9 +504,10 @@ export const getPublicCoursesService = async (
   }
 
   if (query.minDuration !== undefined || query.maxDuration !== undefined) {
-    matchStage.totalDurationInMinutes = {};
-    if (query.minDuration !== undefined) (matchStage.totalDurationInMinutes as any).$gte = query.minDuration;
-    if (query.maxDuration !== undefined) (matchStage.totalDurationInMinutes as any).$lte = query.maxDuration;
+    matchStage.totalDurationInMinutes = {
+      ...(query.minDuration !== undefined && { $gte: query.minDuration }),
+      ...(query.maxDuration !== undefined && { $lte: query.maxDuration }),
+    };
   }
 
   const basePipeline: PipelineStage[] = [{ $match: matchStage }];
@@ -573,7 +597,7 @@ export const getTrendingCoursesService = async (): Promise<
 // FUNCTION
 export const getCourseDetailsService = async (
   id: string,
-  user: { id: string; role: string },
+  user: { id: string; role: Role },
 ): Promise<CourseWithVideoUrl> => {
   // Step 1: Admin — full details for any course, including the joined
   // instructorDetails/categoryDetails, no ownership restriction.
@@ -758,6 +782,8 @@ export const deleteCourseService = async (
   id: string,
   instructorId: string,
 ): Promise<null> => {
+  const deletionStartedAt = new Date();
+
   // Step 1: Fetch the course, enforcing ownership
   const course = await getOwnedCourseOrThrow(id, instructorId);
 
@@ -771,7 +797,24 @@ export const deleteCourseService = async (
     );
   }
 
-  // Step 3: Snapshot course details and unlink course reference on all related transactions
+  // Step 3: Cancel unfinished payments, so nobody can pay for a deleted course.
+  // This stops the deletion if one is being processed or can't be cancelled.
+  await cancelUnfinishedPayments({ course: course._id });
+
+  // Step 4: Ensure no payment completed since Step 2
+  const hasPaidTransactions = await TransactionModel.exists({
+    course: id,
+    paymentStatus: { $in: ["paid", "refund_processing"] },
+  });
+
+  if (hasPaidTransactions) {
+    throw new AppError(
+      400,
+      "Cannot delete course because students are enrolled in it",
+    );
+  }
+
+  // Step 5: Snapshot course details and unlink course reference on all related transactions
   const courseDetails = {
     _id: course._id,
     title: course.title,
@@ -794,21 +837,39 @@ export const deleteCourseService = async (
     updatedAt: course.updatedAt,
   };
 
-  await TransactionModel.updateMany(
-    { course: course._id },
-    {
-      $set: {
-        isCourseDeleted: true,
-        courseDetails,
-        course: null,
+  const unlinkTransactions = () =>
+    TransactionModel.updateMany(
+      { course: course._id },
+      {
+        $set: {
+          isCourseDeleted: true,
+          courseDetails,
+          course: null,
+        },
       },
-    },
-  );
+    );
 
-  // Step 4: Delete the course document
+  await unlinkTransactions();
+
+  // Step 6: Delete the course document
   await course.deleteOne();
 
-  // Step 5: Delete the now-orphaned thumbnail and video from S3
+  // Step 7: Handle any checkout that started while Steps 3-6 were running. The
+  // course is already gone, so a failure is logged instead of failing the request.
+  try {
+    await unlinkTransactions();
+    await cancelUnfinishedPayments({
+      "courseDetails._id": course._id,
+      createdAt: { $gte: deletionStartedAt },
+    });
+  } catch (err) {
+    console.error(
+      `Failed to cancel a payment started while course ${id} was being deleted:`,
+      err,
+    );
+  }
+
+  // Step 8: Delete the now-orphaned thumbnail and video from S3
   await Promise.all([
     deleteS3ObjectService(course.thumbnailKey),
     deleteS3ObjectService(course.videoKey),
@@ -921,8 +982,6 @@ export const requestCourseRefundService = async (
 
   // Step 2: Find the linked transaction
   const transaction = await TransactionModel.findById(enrollment.transaction);
-
-  console.log("Found transaction:", transaction);
 
   if (!transaction) {
     throw new AppError(404, "No payment record found for this enrollment");
@@ -1097,10 +1156,9 @@ export const issueCourseCertificateService = async (
     },
   ]);
 
-  const student = enrollment.student as any;
-  const course = enrollment.course as any;
-  const instructor = enrollment.instructor as any;
-  const category = course?.category as any;
+  const { student, course, instructor } =
+    enrollment as unknown as CertificateEnrollment;
+  const category = course?.category;
 
   if (!course) {
     throw new AppError(404, "Course details not found");

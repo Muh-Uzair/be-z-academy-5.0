@@ -5,5 +5,5 @@ declare module "xss-clean" {
 }
 
 declare module "xss-clean/lib/xss" {
-  export function clean(data: any): any;
+  export function clean(data: string): string;
 }

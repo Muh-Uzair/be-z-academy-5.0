@@ -54,7 +54,7 @@ src/
   controllers/            Thin request/response handlers, one per domain + errorController
   services/               Business logic + Mongoose/S3/Stripe calls
   models/                 Mongoose schemas
-  middlewares/            protect / restrictTo / optionalAuth / validation
+  middlewares/            protect / restrictTo / requireStripeOnboarding / validation
   validations/            Zod schemas per domain, consumed by validationMiddleware
   utils/                  appError, catchAsync, sendResponse, cookies, jwt, email, courseUtils
   types/                  Shared TS interfaces + Express Request augmentation (expressTypes.d.ts)

@@ -29,7 +29,7 @@ export const verifyReviewOwnershipOrThrow = (
 
 export const verifyReviewDeletePermissionOrThrow = (
   review: HydratedDocument<ReviewType>,
-  user: { id: string; role: string },
+  user: { id: string; role: Role },
 ): void => {
   if (user.role === Role.Admin) {
     return;
@@ -44,17 +44,12 @@ export const verifyReviewDeletePermissionOrThrow = (
 
 export const formatReviewUsers = <T extends ReviewListItem | PublicReviewListItem>(
   review: T,
-): T => {
-  const formatted = { ...review };
-  if (formatted.reviewByDetails) {
-    formatted.reviewByDetails = formatUserAvatarUrl(
-      formatted.reviewByDetails,
-    ) as any;
-  }
-  if (formatted.instructorDetails) {
-    formatted.instructorDetails = formatUserAvatarUrl(
-      formatted.instructorDetails,
-    ) as any;
-  }
-  return formatted as T;
-};
+): T => ({
+  ...review,
+  ...(review.reviewByDetails && {
+    reviewByDetails: formatUserAvatarUrl(review.reviewByDetails),
+  }),
+  ...(review.instructorDetails && {
+    instructorDetails: formatUserAvatarUrl(review.instructorDetails),
+  }),
+});

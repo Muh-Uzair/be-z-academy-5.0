@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Types } from "mongoose";
 import type { CategoryType } from "../models/categoryModel";
 import type { CourseType } from "../models/courseModel";
+import type { UserType } from "../models/userModel";
 import type { PublicUser } from "./userType";
 import type { IssueCourseCertificateResponseData } from "../response-types/courseResponseTypes";
 import {
@@ -63,6 +64,30 @@ export type PublicCourseAggregateItem = Omit<
   | "verificationRejectionReason"
   | "lastVerificationRejectedAt"
 >;
+
+// An enrollment after populate() filled in the certificate's details. A
+// reference is null if its document was deleted.
+export type CertificateEnrollment = {
+  student:
+    | (Pick<UserType, "fullName" | "email" | "avatarKey"> & {
+        _id: Types.ObjectId;
+      })
+    | null;
+  course:
+    | (Pick<
+        CourseType,
+        "title" | "slug" | "level" | "totalDurationInMinutes" | "thumbnailKey"
+      > & {
+        _id: Types.ObjectId;
+        category: { _id: Types.ObjectId; name: string } | null;
+      })
+    | null;
+  instructor:
+    | (Pick<UserType, "fullName" | "email" | "bio" | "avatarKey"> & {
+        _id: Types.ObjectId;
+      })
+    | null;
+};
 
 export type CourseCertificate = Omit<
   IssueCourseCertificateResponseData,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Role } from "../models/userModel";
 import type { PublicUser } from "./userType";
 import {
   signupSchema,
@@ -19,6 +20,11 @@ export type ResendOtpBody = z.infer<typeof resendOtpSchema>;
 export type SigninBody = z.infer<typeof signinSchema>;
 export type ForgetPasswordBody = z.infer<typeof forgetPasswordSchema>;
 export type ResetPasswordBody = z.infer<typeof resetPasswordSchema>;
+
+export interface TokenPayload {
+  id: string;
+  role: Role;
+}
 
 export type SigninUser = Omit<PublicUser, "_id"> & {
   _id: string;

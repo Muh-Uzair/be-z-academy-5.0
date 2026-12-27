@@ -1,20 +1,14 @@
-import { Types } from "mongoose";
 import AppError from "./appError";
 import { Role } from "../models/userModel";
 import { formatUserAvatarUrl } from "./userUtil";
-import type { TransactionListItem } from "../types/transactionType";
-
-// Only the fields this check actually reads — matches the shape left after
-// TRANSACTION_LOOKUP_STAGES' final $project, which drops the raw
-// student/instructor ObjectId fields in favor of the joined *Details docs.
-export interface TransactionAccessSubject {
-  studentDetails?: { _id: Types.ObjectId };
-  instructorDetails?: { _id: Types.ObjectId };
-}
+import type {
+  TransactionAccessSubject,
+  TransactionListItem,
+} from "../types/transactionType";
 
 export const verifyTransactionAccessOrThrow = (
   transaction: TransactionAccessSubject,
-  user: { id: string; role: string },
+  user: { id: string; role: Role },
 ): void => {
   if (
     user.role === Role.Instructor &&
@@ -42,14 +36,10 @@ export const formatTransactionUsers = (
 ): TransactionListItem => {
   const formatted = { ...transaction };
   if (formatted.studentDetails) {
-    formatted.studentDetails = formatUserAvatarUrl(
-      formatted.studentDetails,
-    ) as any;
+    formatted.studentDetails = formatUserAvatarUrl(formatted.studentDetails);
   }
   if (formatted.instructorDetails) {
-    formatted.instructorDetails = formatUserAvatarUrl(
-      formatted.instructorDetails,
-    ) as any;
+    formatted.instructorDetails = formatUserAvatarUrl(formatted.instructorDetails);
   }
   return formatted;
 };

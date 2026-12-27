@@ -1,8 +1,7 @@
 import { Request, Response, NextFunction, RequestHandler } from "express";
 import { ZodSchema } from "zod";
 import AppError from "../utils/appError";
-
-type ValidationSource = "body" | "query" | "params";
+import type { ValidationSource } from "../types/globalType";
 
 const validation = (
   schema: ZodSchema,

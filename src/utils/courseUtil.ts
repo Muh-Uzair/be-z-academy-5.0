@@ -14,6 +14,7 @@ import type {
   CourseWithVideoUrl,
   PublicCourseAggregateItem,
 } from "../types/courseType";
+import type { PublicUserRecord } from "../types/userType";
 
 export const buildSlug = (title: string): string => {
   const base = title
@@ -85,7 +86,9 @@ export const withSignedVideoUrl = async (
   Reflect.deleteProperty(rest, "videoKey");
 
   if (rest.instructorDetails) {
-    rest.instructorDetails = formatUserAvatarUrl(rest.instructorDetails);
+    rest.instructorDetails = formatUserAvatarUrl(
+      rest.instructorDetails as PublicUserRecord,
+    );
   }
 
   return { ...rest, videoUrl } as unknown as CourseWithUrls;
@@ -111,7 +114,7 @@ export const toPublicCourse = (
   Reflect.deleteProperty(rest, "videoKey");
 
   if (rest.instructorDetails) {
-    rest.instructorDetails = formatUserAvatarUrl(rest.instructorDetails) as any;
+    rest.instructorDetails = formatUserAvatarUrl(rest.instructorDetails);
   }
 
   return rest as PublicCourseAggregateItem;

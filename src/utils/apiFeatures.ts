@@ -1,14 +1,6 @@
 import type { Model, PipelineStage } from "mongoose";
-import type { Pagination } from "./sendResponse";
-
-interface BaseListQuery {
-  search?: string;
-  projection?: string;
-  page: number;
-  limit: number;
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
-}
+import type { Pagination } from "../response-types/userResponseTypes";
+import type { BaseListQuery } from "../types/globalType";
 
 // FUNCTION
 // Escapes every regex metacharacter so a client-supplied string is matched

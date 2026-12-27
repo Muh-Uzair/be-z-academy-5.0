@@ -7,7 +7,7 @@ import {
   GetTransactionsQuery,
   TransactionListItem,
 } from "../types/transactionType";
-import { Pagination } from "../utils/sendResponse";
+import { Pagination } from "../response-types/userResponseTypes";
 import {
   formatTransactionUsers,
   verifyTransactionAccessOrThrow,
@@ -17,7 +17,7 @@ import { TRANSACTION_LOOKUP_STAGES } from "../pipelines/transactionPipeline";
 // FUNCTION
 export const getTransactionsService = async (
   query: GetTransactionsQuery,
-  user: { id: string; role: string },
+  user: { id: string; role: Role },
 ): Promise<{ transactions: TransactionListItem[]; pagination: Pagination }> => {
   // Step 1: Cast the reference id filters to ObjectId, targeting the raw
   // field names so MongoDB can use indexes before any lookups occur.
@@ -74,7 +74,7 @@ export const getTransactionsService = async (
 // FUNCTION
 export const getTransactionDetailsService = async (
   id: string,
-  user: { id: string; role: string },
+  user: { id: string; role: Role },
 ): Promise<TransactionListItem> => {
   // Step 1: Fetch the transaction with every reference joined in place
   const pipeline: PipelineStage[] = [

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Role } from "../models/userModel";
 import {
   USER_FULL_NAME_MIN_LENGTH,
   USER_FULL_NAME_MAX_LENGTH,
@@ -41,7 +42,7 @@ const baseSignupSchema = z.object({
 
 export const studentSignupSchema = baseSignupSchema
   .extend({
-    role: z.literal("student"),
+    role: z.literal(Role.Student),
   })
   .strict();
 
@@ -55,7 +56,7 @@ export const instructorSignupSchema = baseSignupSchema
       .max(USER_YEARS_OF_EXPERIENCE_MAX, {
         error: `Years of experience cannot exceed ${USER_YEARS_OF_EXPERIENCE_MAX}`,
       }),
-    role: z.literal("instructor"),
+    role: z.literal(Role.Instructor),
   })
   .strict();
 

@@ -8,9 +8,9 @@ import {
   USER_HIGHEST_EDUCATION_MAX_LENGTH,
   USER_YEARS_OF_EXPERIENCE_MIN,
   USER_YEARS_OF_EXPERIENCE_MAX,
-  ALLOWED_AVATAR_FILE_TYPES,
 } from "../constants/userConstant";
 import { MAX_PAGE_LIMIT } from "../constants/globalConstants";
+import { ALLOWED_IMAGE_FILE_TYPES } from "../constants/s3Constant";
 
 export const userIdParamsSchema = z
   .object({
@@ -119,7 +119,7 @@ export const updateProfileSchema = z
 export const uploadAvatarSchema = z
   .object({
     fileName: z.string().trim().min(1, { error: "File name is required" }),
-    fileType: z.enum(ALLOWED_AVATAR_FILE_TYPES, {
+    fileType: z.enum(ALLOWED_IMAGE_FILE_TYPES, {
       error: "Avatar must be a JPEG or PNG image",
     }),
   })

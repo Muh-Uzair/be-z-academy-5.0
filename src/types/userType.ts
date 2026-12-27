@@ -35,8 +35,16 @@ export type PublicUserFields = Pick<
   | "updatedAt"
 >;
 
+// The same fields as stored in the database, before the avatar becomes a URL
+export type PublicUserRecord = PublicUserFields & { _id: Types.ObjectId };
+
 export type PublicUser = Omit<PublicUserFields, "avatarKey"> & {
   _id: Types.ObjectId;
+  avatar: string | null;
+};
+
+// A user after its avatarKey was swapped for a public URL
+export type UserWithAvatarUrl<T> = Omit<T, "avatarKey" | "avatar"> & {
   avatar: string | null;
 };
 

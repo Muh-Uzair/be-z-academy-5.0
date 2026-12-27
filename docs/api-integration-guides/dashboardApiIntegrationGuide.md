@@ -11,7 +11,7 @@ Base path: `/api/v1/dashboard`
 - **`period` is required** on the admin and instructor routes. Omitting it or sending an invalid value returns `400 Validation failed`.
 - Strict validation is used on those two routes: do not send any query param other than `period`. The student route has no query validation — any query params are ignored.
 - Requests under `/api` are rate-limited to 5000 per IP per hour.
-- Every `*AvatarUrl` field (`studentAvatarUrl`, `instructorAvatarUrl`) is currently **always `null`** because of a backend bug (it reads a property the avatar formatter never sets). Fetch the user through the user APIs if you need the avatar.
+- Every `*AvatarUrl` field (`studentAvatarUrl`, `instructorAvatarUrl`) is a public image URL, or `null` when the user has no avatar or their account no longer exists.
 
 ## Period filter
 
@@ -248,7 +248,7 @@ HTTP `200`
         "courseId": "66d1a1b2c3d4e5f678901234",
         "courseTitle": "Complete Full-Stack Web Development Bootcamp",
         "studentName": "John Doe",
-        "studentAvatarUrl": null,
+        "studentAvatarUrl": "https://s3.<region>.amazonaws.com/<bucket>/5.0/users/avatars/<uuid>-john.jpeg",
         "rating": 5,
         "review": "Excellent course, highly recommend!",
         "feedback": "Excellent course, highly recommend!",
@@ -337,7 +337,7 @@ HTTP `200`
         "title": "Complete Full-Stack Web Development Bootcamp",
         "thumbnailUrl": "https://s3.<region>.amazonaws.com/<bucket>/5.0/courses/thumbnails/<uuid>-bootcamp-thumbnail.jpeg",
         "instructorName": "Dr John Smith",
-        "instructorAvatarUrl": null,
+        "instructorAvatarUrl": "https://s3.<region>.amazonaws.com/<bucket>/5.0/users/avatars/<uuid>-smith.jpeg",
         "watchPercentage": 50,
         "totalDurationWatchedInMinutes": 120,
         "totalDurationInMinutes": 240,
@@ -354,7 +354,7 @@ HTTP `200`
         "courseThumbnailUrl": "https://s3.<region>.amazonaws.com/<bucket>/5.0/courses/thumbnails/<uuid>-bootcamp-thumbnail.jpeg",
         "isCourseDeleted": false,
         "instructorName": "Dr John Smith",
-        "instructorAvatarUrl": null,
+        "instructorAvatarUrl": "https://s3.<region>.amazonaws.com/<bucket>/5.0/users/avatars/<uuid>-smith.jpeg",
         "amountPaid": 49.99,
         "paymentStatus": "paid",
         "currency": "usd",
@@ -369,7 +369,7 @@ HTTP `200`
         "courseTitle": "Complete Full-Stack Web Development Bootcamp",
         "courseThumbnailUrl": "https://s3.<region>.amazonaws.com/<bucket>/5.0/courses/thumbnails/<uuid>-bootcamp-thumbnail.jpeg",
         "instructorName": "Dr John Smith",
-        "instructorAvatarUrl": null,
+        "instructorAvatarUrl": "https://s3.<region>.amazonaws.com/<bucket>/5.0/users/avatars/<uuid>-smith.jpeg",
         "rating": 5,
         "review": "Clear explanations and great real-world examples!",
         "feedback": "Clear explanations and great real-world examples!",

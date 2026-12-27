@@ -13,9 +13,8 @@ const restrictTo = (...roles: Role[]) => {
       let userRole: Role | undefined;
 
       // 1. Check if user is already authenticated (req.user would be set by a protect middleware)
-      const reqUser = (req as any).user;
-      if (reqUser && reqUser.role) {
-        userRole = reqUser.role as Role;
+      if (req.user?.role) {
+        userRole = req.user.role;
       }
       // 2. Fallback for unauthenticated routes: Check if there is an email in the validated body to identify the user
       else if (req.validatedBody && req.validatedBody.email) {

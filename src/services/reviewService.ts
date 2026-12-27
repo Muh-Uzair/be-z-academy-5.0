@@ -2,6 +2,7 @@ import { HydratedDocument, PipelineStage, Types } from "mongoose";
 import ReviewModel, { ReviewType } from "../models/reviewModel";
 import CourseModel from "../models/courseModel";
 import EnrollmentModel from "../models/enrollmentModel";
+import { Role } from "../models/userModel";
 import AppError from "../utils/appError";
 import APIFeatures from "../utils/apiFeatures";
 import {
@@ -12,7 +13,7 @@ import {
   ReviewListItem,
   PublicReviewListItem,
 } from "../types/reviewType";
-import { Pagination } from "../utils/sendResponse";
+import { Pagination } from "../response-types/userResponseTypes";
 import {
   getReviewOrThrow,
   verifyReviewOwnershipOrThrow,
@@ -160,11 +161,11 @@ export const getStudentReviewByCourseService = async (
 export const getCourseReviewsService = async (
   courseId: string,
   userId: string,
-  role: string,
+  role: Role,
   query: GetReviewsByCourseQuery,
 ): Promise<{ reviews: ReviewListItem[]; pagination: Pagination }> => {
   // Instructor: verify the course belongs to them
-  if (role === "instructor") {
+  if (role === Role.Instructor) {
     const course = await CourseModel.findById(courseId);
     if (!course) {
       throw new AppError(404, "Course not found");
@@ -230,7 +231,7 @@ export const updateReviewService = async (
 // FUNCTION
 export const deleteReviewService = async (
   id: string,
-  user: { id: string; role: string },
+  user: { id: string; role: Role },
 ): Promise<null> => {
   // Step 1: Fetch the review, enforcing ownership (author or admin)
   const review = await getReviewOrThrow(id);

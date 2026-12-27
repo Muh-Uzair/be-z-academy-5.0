@@ -233,7 +233,7 @@ Every response from this API — success or error — follows this same shape. `
 
 ### Pagination Shape
 
-**File:** [`src/utils/sendResponse.ts`](../src/utils/sendResponse.ts) (exports the `Pagination` interface, used for typing only)
+**File:** [`src/response-types/userResponseTypes.ts`](../src/response-types/userResponseTypes.ts) (exports the `Pagination` interface, used for typing only)
 
 Any endpoint that returns a paginated list (e.g. `GET /api/v1/users/instructors`) nests a `pagination` field inside `data`, alongside the list itself, matching this exact interface:
 

@@ -2,10 +2,58 @@ import { z } from "zod";
 import { Types } from "mongoose";
 import { Role } from "../models/userModel";
 import { TransactionType } from "../models/transactionModel";
+import type { EnrollmentType } from "../models/enrollmentModel";
+import type { ReviewType } from "../models/reviewModel";
 import { dashboardQuerySchema } from "../validations/dashboardValidation";
 
 export type DashboardQuery = z.infer<typeof dashboardQuerySchema>;
 export type DashboardPeriod = DashboardQuery["period"];
+
+// ─── Populated Documents ──────────────────────────────────────────────────────
+// What the dashboard queries return after populate(). A reference is null if its
+// document was deleted.
+
+export interface PopulatedUser {
+  _id: Types.ObjectId;
+  fullName: string;
+  avatarKey?: string | null;
+}
+
+export interface PopulatedCourse {
+  _id: Types.ObjectId;
+  title: string;
+  thumbnailKey?: string;
+  totalDurationInMinutes?: number;
+}
+
+export type PopulatedReview = Omit<
+  ReviewType,
+  "reviewBy" | "course" | "instructor"
+> & {
+  _id: Types.ObjectId;
+  reviewBy: PopulatedUser | null;
+  course: PopulatedCourse | null;
+  instructor: PopulatedUser | null;
+};
+
+export type PopulatedEnrollment = Omit<
+  EnrollmentType,
+  "course" | "instructor"
+> & {
+  _id: Types.ObjectId;
+  course: PopulatedCourse | null;
+  instructor: PopulatedUser | null;
+};
+
+export type PopulatedTransaction = Omit<
+  TransactionType,
+  "course" | "courseDetails" | "instructor"
+> & {
+  _id: Types.ObjectId;
+  course: PopulatedCourse | null;
+  courseDetails: PopulatedCourse | null;
+  instructor: PopulatedUser | null;
+};
 
 export interface DashboardAuthUser {
   id: string;

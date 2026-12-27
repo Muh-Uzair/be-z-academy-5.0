@@ -1,23 +1,27 @@
 import type { ClientSession, HydratedDocument } from "mongoose";
 import AppError from "./appError";
 import UserModel, { Role } from "../models/userModel";
-import type { PublicUserFields } from "../types/userType";
+import type { PublicUserFields, UserWithAvatarUrl } from "../types/userType";
+import { USER_PUBLIC_PROJECTION } from "../constants/userConstant";
 import { getPublicS3Url } from "./s3Util";
 
-export const formatUserAvatarUrl = (user: any) => {
-  if (!user) return user;
-
-  const plainUser = typeof user.toObject === "function" ? user.toObject() : user;
+// Swaps the raw avatarKey for its public URL. Accepts a Mongoose document or a
+// plain object (from .lean() or an aggregation).
+export const formatUserAvatarUrl = <T extends object>(
+  user: T,
+): UserWithAvatarUrl<T> => {
+  const plainUser = (
+    "toObject" in user && typeof user.toObject === "function"
+      ? user.toObject()
+      : user
+  ) as T & { avatarKey?: string | null };
   const { avatarKey, ...rest } = plainUser;
 
   return {
     ...rest,
     avatar: avatarKey ? getPublicS3Url(avatarKey) : null,
-  };
+  } as UserWithAvatarUrl<T>;
 };
-
-export const USER_PUBLIC_PROJECTION =
-  "_id fullName email role avatarKey bio highestEducation yearsOfExperience isVerified createdAt updatedAt";
 
 // Role rules for who may view whose details (GET /users/user/:id):
 //   admin      → anyone
