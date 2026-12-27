@@ -17,6 +17,14 @@ import {
   GetCategoriesQuery,
 } from "../types/categoryType";
 import sendResponse from "../utils/sendResponse";
+import { clearCacheGroup, getOrSetCache } from "../utils/redisUtil";
+import {
+  CATEGORIES_CACHE_GROUP,
+  TOP_CATEGORIES_KEY,
+  getCategoriesKey,
+  getCategoryDetailsKey,
+} from "../keys/categoryKey";
+import { CACHE_TTL_SECONDS } from "../constants/globalConstants";
 
 export const uploadCategoryImage = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
@@ -38,6 +46,7 @@ export const createCategory = catchAsync(
     const body = req.validatedBody as CreateCategoryBody;
 
     const category = await createCategoryService(body);
+    await clearCacheGroup(CATEGORIES_CACHE_GROUP);
 
     sendResponse(res, 201, {
       status: "success",
@@ -51,7 +60,12 @@ export const getCategories = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
     const query = req.validatedQuery as GetCategoriesQuery;
 
-    const { categories, pagination } = await getCategoriesService(query);
+    const { categories, pagination } = await getOrSetCache(
+      CATEGORIES_CACHE_GROUP,
+      getCategoriesKey(query),
+      CACHE_TTL_SECONDS,
+      () => getCategoriesService(query),
+    );
 
     sendResponse(res, 200, {
       status: "success",
@@ -63,7 +77,12 @@ export const getCategories = catchAsync(
 
 export const getTopCategories = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
-    const categories = await getTopCategoriesService();
+    const categories = await getOrSetCache(
+      CATEGORIES_CACHE_GROUP,
+      TOP_CATEGORIES_KEY,
+      CACHE_TTL_SECONDS,
+      getTopCategoriesService,
+    );
 
     sendResponse(res, 200, {
       status: "success",
@@ -77,7 +96,12 @@ export const getCategoryDetails = catchAsync(
   async (req: Request, res: Response): Promise<void> => {
     const { id } = req.validatedParams as CategoryIdParams;
 
-    const category = await getCategoryDetailsService(id);
+    const category = await getOrSetCache(
+      CATEGORIES_CACHE_GROUP,
+      getCategoryDetailsKey(id),
+      CACHE_TTL_SECONDS,
+      () => getCategoryDetailsService(id),
+    );
 
     sendResponse(res, 200, {
       status: "success",
@@ -93,6 +117,7 @@ export const updateCategory = catchAsync(
     const body = req.validatedBody as UpdateCategoryBody;
 
     const category = await updateCategoryService(id, body);
+    await clearCacheGroup(CATEGORIES_CACHE_GROUP);
 
     sendResponse(res, 200, {
       status: "success",
@@ -107,6 +132,7 @@ export const deleteCategory = catchAsync(
     const { id } = req.validatedParams as CategoryIdParams;
 
     await deleteCategoryService(id);
+    await clearCacheGroup(CATEGORIES_CACHE_GROUP);
 
     sendResponse(res, 200, {
       status: "success",
