@@ -232,7 +232,7 @@ export const updateReviewService = async (
 export const deleteReviewService = async (
   id: string,
   user: { id: string; role: Role },
-): Promise<null> => {
+): Promise<HydratedDocument<ReviewType>> => {
   // Step 1: Fetch the review, enforcing ownership (author or admin)
   const review = await getReviewOrThrow(id);
   verifyReviewDeletePermissionOrThrow(review, user);
@@ -244,6 +244,6 @@ export const deleteReviewService = async (
   // Step 3: Keep the course's averageRating/totalReviews in sync
   await recalculateCourseRatingStats(courseId);
 
-  return null;
+  return review;
 };
 

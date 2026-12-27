@@ -1,7 +1,7 @@
 import type { DashboardPeriod } from "../types/dashboardType";
 
 // Every admin sees the same dashboard. Almost every write affects it, so it is
-// never cleared: it only expires.
+// only cleared when an admin verifies a user. Otherwise it just expires.
 export const ADMIN_DASHBOARD_CACHE_GROUP = "dashboard:admin";
 
 // Instructor and student dashboards are private, so each user has their own group

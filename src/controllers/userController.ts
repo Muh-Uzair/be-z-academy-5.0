@@ -29,6 +29,7 @@ import {
 } from "../keys/userKey";
 import { PUBLIC_COURSES_CACHE_GROUP } from "../keys/courseKey";
 import { PUBLIC_REVIEWS_CACHE_GROUP } from "../keys/reviewKey";
+import { ADMIN_DASHBOARD_CACHE_GROUP } from "../keys/dashboardKey";
 import { CACHE_TTL_SECONDS } from "../constants/globalConstants";
 
 export const getInstructors = catchAsync(
@@ -169,10 +170,12 @@ export const updateUserVerification = catchAsync(
       role,
       body,
     );
+    // The admin dashboard lists recent users with their verification status
     await clearCacheGroups([
       PUBLIC_INSTRUCTORS_CACHE_GROUP,
       PUBLIC_COURSES_CACHE_GROUP,
       PUBLIC_REVIEWS_CACHE_GROUP,
+      ADMIN_DASHBOARD_CACHE_GROUP,
     ]);
 
     sendResponse(res, 200, {

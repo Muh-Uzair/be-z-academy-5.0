@@ -149,13 +149,13 @@ export const deleteReview = catchAsync(
     const { id } = req.validatedParams as ReviewIdParams;
     const { id: userId, role } = req.user!;
 
-    await deleteReviewService(id, { id: userId, role });
-    // The deleted review isn't returned, so its instructor's dashboard (and the
-    // student's, when an admin deletes) is not cleared: it expires instead.
+    const review = await deleteReviewService(id, { id: userId, role });
+    // An admin can delete it too, so the student comes from the review
     await clearCacheGroups([
       PUBLIC_REVIEWS_CACHE_GROUP,
       PUBLIC_COURSES_CACHE_GROUP,
-      getStudentDashboardCacheGroup(userId),
+      getStudentDashboardCacheGroup(review.reviewBy.toString()),
+      getInstructorDashboardCacheGroup(review.instructor.toString()),
     ]);
 
     sendResponse(res, 200, {
