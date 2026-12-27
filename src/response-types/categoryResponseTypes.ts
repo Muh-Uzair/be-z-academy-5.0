@@ -4,6 +4,8 @@
 import { SuccessApiResponse, ApiErrorResponse } from "./authResponseTypes";
 import { Pagination } from "./userResponseTypes";
 
+// __v (an internal version number) is normally absent. Only old records may
+// still contain it; ignore it.
 export interface Category {
   _id: string;
   name: string;
@@ -11,9 +13,11 @@ export interface Category {
   imageUrl: string;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
-export interface TopCategory extends Category {
+// API 6 never returns __v.
+export interface TopCategory extends Omit<Category, "__v"> {
   courseCount: number;
 }
 
@@ -47,6 +51,8 @@ export type CreateCategoryResponse =
 
 // API 5: GET /api/v1/categories
 // Response: { status, message, data: { categories, pagination } }
+// If the request uses `projection`, the categories hold only the requested fields
+// plus _id and imageUrl; every other field is missing (see the guide).
 export interface GetCategoriesResponseData {
   categories: Category[];
   pagination: Pagination;

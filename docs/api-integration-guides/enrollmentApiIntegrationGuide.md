@@ -112,7 +112,7 @@ Every enrollment object returned by these APIs looks like:
 }
 ```
 
-The raw `student`, `course`, `instructor`, and `transaction` id fields are not returned at the top level (API 1 and API 2) — they are replaced by the joined `studentDetails`, `courseDetails`, `instructorDetails`, and `transactionDetails` objects. `studentDetails`/`instructorDetails` hold the same public user fields as the auth guide's `AuthUser` and never include `password`, `otp`, `otpExpires`, `stripeAccountId`, `stripeOnboardingComplete`, `verificationRejectionReason`, or `lastVerificationRejectedAt`. `courseDetails` and `transactionDetails` are the full course/transaction records (the course's own `instructor`/`category` stay raw ids).
+The raw `student`, `course`, `instructor`, and `transaction` id fields are not returned at the top level (API 1 and API 2) — they are replaced by the joined `studentDetails`, `courseDetails`, `instructorDetails`, and `transactionDetails` objects. `studentDetails`/`instructorDetails` hold the same public user fields as the auth guide's `AuthUser` and never include `password`, `otp`, `otpExpires`, `stripeAccountId`, `stripeOnboardingComplete`, `verificationRejectionReason`, or `lastVerificationRejectedAt`. `courseDetails` and `transactionDetails` are the full course/transaction records (the course's own `instructor`/`category` stay raw ids). Old records may also contain `__v` (an internal version number); ignore it.
 
 `courseDetails` includes `thumbnailUrl` for displaying the course thumbnail. It does not include `videoUrl`; fetch `GET /api/v1/courses/:id` separately if you need the course video.
 
@@ -131,7 +131,7 @@ Returns a paginated, sortable, filterable list of enrollments, scoped by the cal
 | `instructor` | string | — | Filter by instructor `_id`. |
 | `transaction` | string | — | Filter by transaction `_id`. |
 | `watchedCompletely` | `"true" \| "false"` | — | Filter by completion state. |
-| `continueWatching` | `"true" \| "false"` | — | For students, when `true`, return only enrollments that have been started (`watchPercentage > 0`) — completed ones are **not** excluded; combine with `watchedCompletely=false` to hide them. Also changes the default sort (see below). Ignored for Admin and Instructor callers. |
+| `continueWatching` | `"true" \| "false"` | — | For students, when `true`, return only enrollments that have been started (`watchPercentage > 0`) — completed ones are **not** excluded; combine with `watchedCompletely=false` to hide them. Also changes the default sort (see below). For Admin and Instructor callers it filters nothing, but `true` still changes the default sort. |
 | `certificateIssued` | `"true" \| "false"` | — | Filter by certificate-issued state. |
 | `projection` | string | — | Comma-separated Mongo field projection, applied after the joins. Must include `courseDetails` (or a `courseDetails.*` path), otherwise the request fails with `500`. |
 | `page` | number (≥1) | `1` | |
@@ -139,7 +139,7 @@ Returns a paginated, sortable, filterable list of enrollments, scoped by the cal
 | `sortBy` | string | — | Without `sortBy`, results are sorted newest `createdAt` first — or, with `continueWatching=true`, `mostRecentlySeen` first, then most recently updated. |
 | `sortOrder` | `"asc" \| "desc"` | `desc` | Only applies together with `sortBy`. |
 
-All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side. There is no `search` param on this endpoint. `student`, `course`, `instructor` and `transaction` must be valid ObjectIds — a malformed value returns `500`.
+Leave unused params out: an empty value (e.g. `search=`) or a repeated param returns `400 Validation failed`. All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side. With `projection`, each item holds only the requested fields plus `_id` and `courseDetails.thumbnailUrl`, which is an empty string `""` unless `courseDetails` or `courseDetails.thumbnailKey` is projected. A projected part of a joined user (e.g. `studentDetails.fullName`) also gets `avatar`, which is `null` unless `studentDetails.avatarKey` is projected too. There is no `search` param on this endpoint. `student`, `course`, `instructor` and `transaction` must be valid ObjectIds — a malformed value returns `500`.
 
 For the Continue Watching page, use:
 
@@ -234,7 +234,7 @@ Side effects on every call:
 
 | Field | Type | Rules |
 | --- | --- | --- |
-| `lastPositionInSeconds` | number | Required, `>= 0` (a numeric string is also accepted). The video's current playback position in seconds. |
+| `lastPositionInSeconds` | number | Required, `>= 0` (a numeric string is also accepted; an empty string or `null` counts as `0`). The video's current playback position in seconds. |
 
 `totalDurationWatchedInMinutes` and `watchPercentage` are rounded to 2 decimals.
 

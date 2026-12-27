@@ -8,6 +8,7 @@ Base path: `/api/v1/stats`
 
 - Responses use `{ status, message, data }`, the same envelope as the auth APIs. See [`authApiIntegrationGuide.md`](./authApiIntegrationGuide.md) for the full envelope and status-code reference.
 - No query params or body are read by this endpoint.
+- The response is cached on the server for up to 60 seconds. The cache is cleared after a purchase or refund and when a course is verified, rejected or deleted, so changes normally show at once.
 - Requests under `/api` are limited to 5000 per IP per hour.
 
 ## Roles and access

@@ -20,6 +20,8 @@ export interface Pagination {
 
 // API 8: GET /api/v1/users/instructors
 // Response: { status, message, data: { instructors, pagination } }
+// If the request uses `projection`, the instructors hold only the requested fields
+// plus _id and avatar; every other field is missing (see the guide).
 export interface GetInstructorsResponseData {
   instructors: UserDetails[];
   pagination: Pagination;
@@ -34,6 +36,8 @@ export type GetInstructorsResponse =
 
 // API 9: GET /api/v1/users/instructors/public
 // Response: { status, message, data: { instructors, pagination } }
+// If the request uses `projection`, the instructors hold only the requested fields
+// plus _id and avatar; every other field is missing (see the guide).
 export interface GetPublicInstructorsResponseData {
   instructors: UserDetails[];
   pagination: Pagination;
@@ -51,6 +55,8 @@ export type GetPublicInstructorsResponse =
 // Allowed callers: Admin or Instructor.
 // - Admin: Returns all registered users with role: "student" (even if not enrolled in any course).
 // - Instructor: Returns only students enrolled in at least one of their own courses.
+// If the request uses `projection`, the students hold only the requested fields
+// plus _id and avatar; every other field is missing (see the guide).
 export interface GetStudentsResponseData {
   students: UserDetails[];
   pagination: Pagination;

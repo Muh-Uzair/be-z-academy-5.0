@@ -11,6 +11,11 @@ Base path: `/api/v1/dashboard`
 - **`period` is required** on the admin and instructor routes. Omitting it or sending an invalid value returns `400 Validation failed`.
 - Strict validation is used on those two routes: do not send any query param other than `period`. The student route has no query validation — any query params are ignored.
 - Requests under `/api` are rate-limited to 5000 per IP per hour.
+- Every dashboard response is cached on the server for up to 60 seconds:
+  - **Admin**: the cache is never cleared early, so numbers can be up to 60 seconds old.
+  - **Instructor**: cleared after a purchase or refund, when a course is created, updated, verified/rejected or deleted, and when a student creates or edits a review. After a refund it updates when Stripe's webhook arrives.
+  - **Student**: cleared after the student's own checkout, payment, refund, watch progress, certificate and review actions.
+  - Other changes (a user's new name or avatar, students' watch progress and deleted reviews on the instructor's dashboard, an edited or deleted course on the student's dashboard, a review deleted by an admin) can take up to 60 seconds to show. During that time an old avatar URL may no longer load, so handle a broken image.
 - Every `*AvatarUrl` field (`studentAvatarUrl`, `instructorAvatarUrl`) is a public image URL, or `null` when the user has no avatar or their account no longer exists.
 
 ## Period filter

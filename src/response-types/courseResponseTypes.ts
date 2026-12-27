@@ -11,6 +11,8 @@ export type CourseLevel = "beginner" | "intermediate" | "advanced";
 // isVerified/verificationRejectionReason.
 export type CourseStatus = "verified" | "rejected" | "pendingReview";
 
+// __v (an internal version number) is normally absent. Only old records may
+// still contain it; ignore it.
 export interface Course {
   _id: string;
   title: string;
@@ -33,11 +35,15 @@ export interface Course {
   slug: string;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
 // The joined instructor: the same public user fields as AuthUser
 // (stripeOnboardingComplete is never included here).
-export type CourseInstructorSummary = Omit<AuthUser, "stripeOnboardingComplete">;
+export interface CourseInstructorSummary
+  extends Omit<AuthUser, "stripeOnboardingComplete"> {
+  __v?: number;
+}
 
 export interface CourseCategorySummary {
   _id: string;
@@ -45,14 +51,16 @@ export interface CourseCategorySummary {
   description: string;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
 // Course shape returned by the authenticated list/details endpoints (API 12,
 // 13, 14, 19), where instructor/category ids are replaced by joined *Details
-// objects.
+// objects. categoryDetails is missing when the course's category id does not
+// match an existing category.
 export interface CourseListItem extends Omit<Course, "instructor" | "category"> {
   instructorDetails: CourseInstructorSummary;
-  categoryDetails: CourseCategorySummary;
+  categoryDetails?: CourseCategorySummary;
 }
 
 // Course shape returned by the public endpoints (API 15, 16, 17, 18) — same
@@ -248,6 +256,8 @@ export type IssueCourseCertificateResponse =
 
 // API 12: GET /api/v1/courses
 // Response: { status, message, data: { courses, pagination } }
+// If the request uses `projection`, the courses hold only the requested fields
+// plus _id and videoUrl; every other field is missing (see the guide).
 export interface GetCoursesResponseData {
   courses: CourseListItem[];
   pagination: Pagination;

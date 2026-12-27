@@ -10,7 +10,7 @@ Base path: `/api/v1/cards`
 
 - Every route in this guide requires an authenticated **Student** session: send the `accessToken` cookie with credentials enabled (`fetch`: `credentials: "include"`; Axios: `withCredentials: true`). Non-students receive `403 You do not have permission to perform this action`.
 - Success, validation, and application-error responses use `{ status, message, data }`, the same envelope as all other APIs.
-- Strict validation is used: do not send undocumented parameters. Undocumented params cause `400 Validation failed`.
+- Only the `:id` URL param is validated. These routes take no query params or body; anything sent there is ignored.
 - Requests under `/api` are limited to 5000 per IP per hour.
 - Raw credit card details (card number, CVC, expiry date) **never** pass through our backend server. Adding a card uses a Stripe `SetupIntent` with Stripe Elements on the frontend.
 - Adding a card does not set a default by itself. Whenever `GET /` finds cards but no default on the Stripe customer, it promotes the first listed card (the newest) to default before responding — so a student's first card shows `isDefault: true` on the next list call.
@@ -62,7 +62,7 @@ Each card object returned by `GET /api/v1/cards`:
 | `cardholderName` | `string \| null` | Name on the card collected during setup. |
 | `funding` | `string \| null` | Card funding type (`"credit"`, `"debit"`, `"prepaid"`, or `null`). |
 | `country` | `string \| null` | Two-letter country code of the issuing bank. |
-| `createdAt` | `string` | ISO 8601 timestamp when the card was attached. |
+| `createdAt` | `string` | ISO 8601 timestamp when Stripe created the payment method (when the student entered the card). |
 
 ---
 
@@ -212,7 +212,8 @@ HTTP `200`
 | `403` | `You do not have permission to perform this action` | Caller is not a student. |
 | `403` | `You do not have permission to modify this card` | The payment method does not belong to the calling student (including a card that is no longer attached to any customer). |
 | `404` | `Student payment profile not found` | The student has no Stripe customer yet (never saved a card or started a checkout). |
-| `404` | `Payment card not found` | Stripe could not retrieve a payment method with this ID. |
+| `404` | `Payment card not found` | Stripe could not retrieve a payment method with this ID. Also returned if Stripe is unreachable at that moment, so do not remove the card from the UI; re-fetch the list instead. |
+| `500` | `Something went wrong. Please try again later.` | Another Stripe API call failed. |
 
 ---
 
@@ -253,7 +254,8 @@ HTTP `200`
 | `403` | `You do not have permission to perform this action` | Caller is not a student. |
 | `403` | `You do not have permission to delete this card` | The payment method does not belong to the calling student (including a card that is no longer attached to any customer). |
 | `404` | `Student payment profile not found` | The student has no Stripe customer yet. |
-| `404` | `Payment card not found` | Stripe could not retrieve a payment method with this ID. |
+| `404` | `Payment card not found` | Stripe could not retrieve a payment method with this ID. Also returned if Stripe is unreachable at that moment, so do not remove the card from the UI; re-fetch the list instead. |
+| `500` | `Something went wrong. Please try again later.` | Another Stripe API call failed. The card may already be removed, so re-fetch the list before retrying. |
 
 ---
 

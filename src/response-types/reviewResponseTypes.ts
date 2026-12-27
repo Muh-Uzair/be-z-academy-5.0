@@ -6,7 +6,12 @@ import { Pagination } from "./userResponseTypes";
 
 // The joined reviewer/instructor: the same public user fields as AuthUser
 // (stripeOnboardingComplete is never included here).
-export type ReviewUserSummary = Omit<AuthUser, "stripeOnboardingComplete">;
+// __v (an internal version number) is normally absent. Only old records may
+// still contain it; ignore it.
+export interface ReviewUserSummary
+  extends Omit<AuthUser, "stripeOnboardingComplete"> {
+  __v?: number;
+}
 
 // Every review endpoint joins the raw course document as courseDetails
 // without computing thumbnailUrl/videoUrl (that only happens on the course
@@ -33,6 +38,7 @@ export interface ReviewCourseSummary {
   slug: string;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
 export interface Review {
@@ -44,6 +50,7 @@ export interface Review {
   instructorDetails: ReviewUserSummary;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
 // Review shape returned by the public endpoints (API 5 and 6): no email on
@@ -74,6 +81,7 @@ export interface ReviewDocument {
   instructor: string;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
 // API 1: POST /api/v1/reviews
@@ -88,6 +96,8 @@ export type CreateReviewResponse =
 
 // API 5: GET /api/v1/reviews
 // Response: { status, message, data: { reviews, pagination } }
+// If the request uses `projection`, the reviews hold only the requested fields
+// plus _id; every other field is missing (see the guide).
 export interface GetReviewsResponseData {
   reviews: PublicReview[];
   pagination: Pagination;
@@ -112,6 +122,8 @@ export type GetReviewsByCourseIdStudentResponse =
     >
   | ApiErrorResponse;
 
+// If the request uses `projection`, the reviews hold only the requested fields
+// plus _id; every other field is missing (see the guide).
 export interface GetReviewsByCourseIdResponseData {
   reviews: Review[];
   pagination: Pagination;

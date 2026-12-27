@@ -6,7 +6,12 @@ import { Pagination } from "./userResponseTypes";
 
 // The joined student/instructor: the same public user fields as AuthUser
 // (stripeOnboardingComplete is never included here).
-export type TransactionUserSummary = Omit<AuthUser, "stripeOnboardingComplete">;
+// __v (an internal version number) is normally absent. Only old records may
+// still contain it; ignore it.
+export interface TransactionUserSummary
+  extends Omit<AuthUser, "stripeOnboardingComplete"> {
+  __v?: number;
+}
 
 // Every transaction endpoint joins the raw course document as courseDetails
 // without computing thumbnailUrl/videoUrl (that only happens on the course
@@ -33,6 +38,7 @@ export interface TransactionCourseSummary {
   slug: string;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
 export interface Transaction {
@@ -58,10 +64,13 @@ export interface Transaction {
   instructorRevenue: number;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
 // API 1: GET /api/v1/transactions
 // Response: { status, message, data: { transactions, pagination } }
+// If the request uses `projection`, the transactions hold only the requested fields
+// plus _id; every other field is missing (see the guide).
 export interface GetTransactionsResponseData {
   transactions: Transaction[];
   pagination: Pagination;

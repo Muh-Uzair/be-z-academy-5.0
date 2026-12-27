@@ -11,6 +11,7 @@ Base path: `/api/v1/users`
 - Strict validation is used: do not send fields that are not documented for that request. Query params and body fields are validated separately; an undocumented field in either causes `400 Validation failed`.
 - JSON request bodies are limited to 10 KB.
 - Requests under `/api` are limited to 5000 per IP per hour.
+- `GET /instructors/public` is cached on the server for up to 60 seconds. The cache is cleared when an instructor updates their profile or an admin changes a verification, so changes normally show at once. No other route in this guide is cached.
 
 ## Roles and access
 
@@ -69,9 +70,9 @@ Admin only. Verifies or rejects a student or instructor account, and emails the 
 ### Processing
 
 1. Looks up the user by `id` and `role`.
-2. Rejects the call if the user is already in the requested verification state.
+2. Rejects the call if the user is already in the requested verification state. New accounts start as unverified, so **an account that was never approved cannot be rejected** (`400 <role> is already unverified`, nothing is saved and no email is sent). Only an approved account can be rejected.
 3. Updates `isVerified` (and `verificationRejectionReason`, when sent); when rejecting, also stamps `lastVerificationRejectedAt`.
-4. Emails the user the approval/rejection outcome (rejection includes the reason). If the email cannot be sent, the change from step 3 is already saved but the API responds `500`.
+4. Emails the user the approval/rejection outcome (rejection includes the reason). If the email cannot be sent, the change from step 3 is undone and the API responds `502`, so the admin can simply try again.
 
 ### Success response
 
@@ -106,13 +107,14 @@ HTTP `200`
 | HTTP status | Message                                             | When                                                                                                   |
 | ----------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | 400         | `Validation failed`                                 | Body is invalid, `role` param is invalid, or `verificationRejectionReason` is missing while rejecting. |
-| 400         | `Invalid value "<id>" for field "_id"`              | `id` is not a valid ObjectId.                                                                          |
 | 400         | `<role> is already verified`                        | `isVerified: true` sent for an already-verified user.                                                  |
 | 400         | `<role> is already unverified`                      | `isVerified: false` sent for an already-unverified user.                                               |
 | 401         | _(see auth guide `/me` 401 rows)_                   | Access-token cookie missing/invalid/expired.                                                           |
 | 403         | `You do not have permission to perform this action` | Caller is not an admin.                                                                                |
 | 404         | `<role> not found`                                  | No user exists with that `id` and `role` combination.                                                  |
-| 500         | `Something went wrong. Please try again later.`     | Unexpected server or email-delivery error.                                                             |
+| 500         | `Transaction failed during finding the user for verification update: Cast to ObjectId failed ...` | `id` is not a valid ObjectId.                            |
+| 500         | `Transaction failed during <step>: <reason>`        | Unexpected server or database error.                                                                   |
+| 502         | `Transaction failed during sending the verification status email: Failed to send verification status email: <reason>` | The email could not be sent. Nothing was changed. |
 
 ## API 2 — Get instructor Stripe onboarding link
 
@@ -134,7 +136,7 @@ HTTP `200`
 }
 ```
 
-Redirect the instructor's browser to `data.url` to complete Stripe onboarding. The link is single-use/short-lived per Stripe's rules — request a new one each time rather than caching it. When the instructor finishes (or abandons) the flow, Stripe sends them back to the frontend's `/instructor/dashboard` page.
+Redirect the instructor's browser to `data.url` to complete Stripe onboarding. The link is single-use/short-lived per Stripe's rules — request a new one each time rather than caching it. When the instructor finishes (or abandons) the flow, Stripe always sends them back to `https://fe-z-academy-5-0.vercel.app/instructor/dashboard`, even if they started from `localhost` or another address.
 
 ### What happens after onboarding (Stripe webhook)
 
@@ -419,7 +421,7 @@ Admin or Instructor. Returns a paginated, searchable list of student accounts, s
 | `sortBy`     | string            | `createdAt` |                                                                 |
 | `sortOrder`  | `"asc" \| "desc"` | `desc`      |                                                                 |
 
-All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side.
+Leave unused params out: an empty value (e.g. `search=`) or a repeated param returns `400 Validation failed`. All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side.
 
 ### Success response
 
@@ -485,7 +487,7 @@ Admin or Student. Returns a paginated, filterable, searchable list of instructor
 | `sortBy`     | string              | `createdAt` |                                                                 |
 | `sortOrder`  | `"asc" \| "desc"`   | `desc`      |                                                                 |
 
-All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side.
+Leave unused params out: an empty value (e.g. `search=`) or a repeated param returns `400 Validation failed`. All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side.
 
 ### Success response
 
@@ -550,7 +552,7 @@ Public (No auth required). Returns a paginated, searchable list of verified inst
 | `sortBy`     | string              | `createdAt` |                                                                 |
 | `sortOrder`  | `"asc" \| "desc"`   | `desc`      |                                                                 |
 
-All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side. `isVerified` is also accepted (it shares API 8's query validation) but is ignored: this endpoint always returns verified instructors only.
+Leave unused params out: an empty value (e.g. `search=`) or a repeated param returns `400 Validation failed`. All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side. `isVerified` is also accepted (it shares API 8's query validation) but is ignored: this endpoint always returns verified instructors only.
 
 ### Success response
 

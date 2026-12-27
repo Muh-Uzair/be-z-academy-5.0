@@ -11,6 +11,7 @@ Base path: `/api/v1/categories`
 - Strict validation is used: do not send fields that are not documented for that request. Body and query fields are validated separately; an undocumented field in either causes `400 Validation failed`.
 - JSON request bodies are limited to 10 KB.
 - Requests under `/api` are limited to 5000 per IP per hour.
+- The public `GET` routes are cached on the server for up to 60 seconds. The cache is cleared whenever a category changes or a course is created, updated or deleted, so changes normally show at once.
 - Categories don't store raw images. Uploading a category image is a two-step flow: get a presigned S3 upload URL from this API (API 1), upload the file directly to S3 from the browser, then send the resulting object key as `imageKey` when creating/updating a category (API 2 / API 3).
 
 ## Roles and access
@@ -42,7 +43,7 @@ Every category object returned by these APIs looks like:
 }
 ```
 
-The raw `imageKey` is never exposed in responses — only the derived, publicly-readable `imageUrl`.
+The raw `imageKey` is never exposed in responses — only the derived, publicly-readable `imageUrl`. Old records may also contain `__v` (an internal version number); ignore it. API 6 returns the same shape plus `courseCount`.
 
 ## API 1 — Get category image upload URL
 
@@ -116,7 +117,7 @@ Admin only. Creates a new category. `imageKey` must come from API 1.
 ```json
 {
   "name": "Web Development",
-  "imageKey": "categories/<uuid>-web-dev.jpg",
+  "imageKey": "5.0/categories/images/<uuid>-web-dev.jpeg",
   "description": "Courses covering frontend, backend, and full-stack web development."
 }
 ```
@@ -215,6 +216,7 @@ HTTP `200`
 | 401 | *(see auth guide `/me` 401 rows)* | Access-token cookie missing/invalid/expired. |
 | 403 | `You do not have permission to perform this action` | Caller is not an admin. |
 | 404 | `Category not found` | No category exists with that `id`. |
+| 500 | `Something went wrong. Please try again later.` | Unexpected server error. If only deleting the old image from S3 failed, the category update is already saved — re-fetch the category before retrying. |
 
 ## API 4 — Delete category
 
@@ -249,6 +251,7 @@ HTTP `200`
 | 401 | *(see auth guide `/me` 401 rows)* | Access-token cookie missing/invalid/expired. |
 | 403 | `You do not have permission to perform this action` | Caller is not an admin. |
 | 404 | `Category not found` | No category exists with that `id`. |
+| 500 | `Something went wrong. Please try again later.` | Unexpected server error. If only deleting the image from S3 failed, the category is already deleted — re-fetch the list before retrying. |
 
 ## API 5 — List categories
 
@@ -267,7 +270,7 @@ Public. Returns a paginated, sortable, searchable list of categories.
 | `sortBy` | string | `createdAt` | |
 | `sortOrder` | `"asc" \| "desc"` | `desc` | |
 
-All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side. With `projection`, each item holds only the requested fields plus `_id` and `imageUrl`; `imageUrl` is built from the stored `imageKey`, so it is an empty string `""` unless `imageKey` is included in `projection` (e.g. `name,imageKey`).
+Leave unused params out: an empty value (e.g. `search=`) or a repeated param returns `400 Validation failed`. All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side. With `projection`, each item holds only the requested fields plus `_id` and `imageUrl`; `imageUrl` is built from the stored `imageKey`, so it is an empty string `""` unless `imageKey` is included in `projection` (e.g. `name,imageKey`).
 
 ### Success response
 
@@ -310,7 +313,7 @@ HTTP `200`
 
 `GET /api/v1/categories/top`
 
-Public. Returns up to 4 categories sorted by highest course count (ties: newest category first). `courseCount` counts every course in the category, including courses not yet verified by an admin.
+Public. Returns up to 4 categories sorted by highest course count (ties: newest category first). `courseCount` counts every course in the category, including courses not yet verified by an admin. Takes no query params; any that are sent are ignored.
 
 ### Success response
 
@@ -327,14 +330,18 @@ HTTP `200`
         "name": "Web Development",
         "description": "Courses covering frontend, backend, and full-stack web development.",
         "imageUrl": "https://s3.<region>.amazonaws.com/<bucket>/5.0/categories/images/<uuid>-web-dev.jpeg",
-        "courseCount": 15,
         "createdAt": "2026-08-25T10:00:00.000Z",
-        "updatedAt": "2026-08-25T10:00:00.000Z"
+        "updatedAt": "2026-08-25T10:00:00.000Z",
+        "courseCount": 15
       }
     ]
   }
 }
 ```
+
+### Possible errors
+
+None specific to this route, only the standard `500` on a server error.
 
 ## API 7 — Get category details
 

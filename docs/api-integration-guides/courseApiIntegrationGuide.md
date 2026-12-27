@@ -13,6 +13,7 @@ Base path: `/api/v1/courses`
 - Requests under `/api` are limited to 5000 per IP per hour.
 - Courses don't store raw images/videos. Uploading either is a two-step flow: get a presigned S3 upload URL from this API (API 2 / API 3), upload the file directly to S3 from the browser, then send the resulting object key as `thumbnailKey` / `videoKey` when creating/updating a course (API 4 / API 5).
 - `videoUrl` returned in any course object is a **freshly signed, time-limited URL** (valid for 1 hour). Do not cache or persist it — re-fetch the course to get a fresh one once it expires.
+- The public endpoints (`GET /featured`, `GET /trending`, `GET /public`, `GET /:id/public`) are cached on the server for up to 60 seconds. The cache is cleared when a course, its reviews, its category or its instructor's profile changes and after a purchase or refund, so changes normally show at once. The logged-in endpoints are not cached.
 - Ids are not validated as ObjectIds up front. Where an endpoint below lists `500` for a malformed id, the backend currently fails with `500 Something went wrong. Please try again later.` instead of a `400`; only send real `_id` values.
 
 ## Roles and access
@@ -71,7 +72,7 @@ Every course object returned by these APIs looks like:
 }
 ```
 
-The raw `thumbnailKey` and `videoKey` are never exposed in responses — only the derived `thumbnailUrl` and `videoUrl`. This raw-id shape (`instructor`/`category` as ids) is returned only by verification, create and update (API 1, 4, 5); every list/details endpoint returns the joined shape below.
+The raw `thumbnailKey` and `videoKey` are never exposed in responses — only the derived `thumbnailUrl` and `videoUrl`. Old records may also contain `__v` (an internal version number); ignore it. This raw-id shape (`instructor`/`category` as ids) is returned only by verification, create and update (API 1, 4, 5); every list/details endpoint returns the joined shape below.
 
 ## Joined course shape
 
@@ -122,10 +123,11 @@ Returned by every list/details endpoint: API 12, 13, 14 and 19 (with `videoUrl`)
 ```
 
 - `instructorDetails` has the same public fields as the auth guide's `AuthUser` (no `stripeOnboardingComplete`); `categoryDetails` has every category field except the image (no `imageKey`/`imageUrl`).
+- **`categoryDetails` can be missing**: a course saved with the id of a category that does not exist is accepted (see [API 4](#api-4--create-course)) and is then returned without `categoryDetails`. Always read it as `course.categoryDetails?.name`.
 - The authenticated endpoints (API 12, 13, 14, 19) include every course field above.
-- The **public** endpoints (API 15, 16, 17, 18) return the same shape without `videoUrl` and **also without** `totalRevenueInstructor`, `totalRevenueAdmin`, `verificationRejectionReason` and `lastVerificationRejectedAt` — the financial totals and the admin's review notes are never exposed publicly. (They only list verified courses, so those two review fields would always be `null` anyway.)
+- The **public** endpoints (API 15, 16, 17, 18) return the same shape without `videoUrl` and **also without** `totalRevenueInstructor`, `totalRevenueAdmin`, `verificationRejectionReason` and `lastVerificationRejectedAt` — the financial totals and the admin's review notes are never exposed publicly. (They only return verified courses.)
 
-`averageRating`/`totalReviews` are recalculated from the course's reviews every time one is created, updated, or deleted (see the [review guide](./reviewApiIntegrationGuide.md)). `totalStudentsEnrolled` increments when a purchase completes and decrements when it's refunded. `totalRevenueInstructor`/`totalRevenueAdmin` accumulate on each completed purchase and are reduced on refund. `totalDurationInMinutes` is set directly from the value sent on create ([API 4](#api-4--create-course)) or update ([API 5](#api-5--update-course)) — the backend never inspects the video file itself, so this value is only as accurate as what the frontend computed and sent.
+`averageRating`/`totalReviews` are recalculated from the course's reviews every time one is created, deleted, or its rating changes; `averageRating` is rounded to 1 decimal (see the [review guide](./reviewApiIntegrationGuide.md)). `totalStudentsEnrolled` increments when a purchase completes and decrements when it's refunded. `totalRevenueInstructor`/`totalRevenueAdmin` accumulate on each completed purchase and are reduced on refund. `totalDurationInMinutes` is set directly from the value sent on create ([API 4](#api-4--create-course)) or update ([API 5](#api-5--update-course)) — the backend never inspects the video file itself, so this value is only as accurate as what the frontend computed and sent.
 
 `slug` is generated server-side from the title plus a random suffix — it cannot be set or changed by the client.
 
@@ -135,7 +137,7 @@ Returned by every list/details endpoint: API 12, 13, 14 and 19 (with `videoUrl`)
 
 Admin only. `verificationRejectionReason` is required when `isVerified: false`.
 
-- Approving (`isVerified: true`) is blocked only if the course is already verified. A previously-rejected course can always be approved — its `verificationRejectionReason` is cleared to `null` in the process.
+- Approving (`isVerified: true`) is blocked only if the course is already verified. A previously-rejected course can always be approved — its `verificationRejectionReason` is cleared to `null` in the process, but `lastVerificationRejectedAt` keeps the date of the last rejection. Do not use that date to decide whether a course is currently rejected.
 - Rejecting (`isVerified: false`) is blocked only if the course is already sitting in a rejected state (`isVerified: false` with a `verificationRejectionReason` already recorded). A currently-verified course can always be rejected — a fresh, never-reviewed course (`isVerified: false`, `verificationRejectionReason: null`) can also always be rejected for the first time.
 
 ### URL params
@@ -334,7 +336,7 @@ Instructor only. Requires the instructor to have completed Stripe Connect onboar
 | `videoKey` | Required, non-empty string (S3 object key from API 3). |
 | `totalDurationInMinutes` | Required, number, ≥ 0. |
 
-`price` and `totalDurationInMinutes` may also be sent as numeric strings (e.g. `"49.99"`); they are coerced to numbers.
+`price` and `totalDurationInMinutes` may also be sent as numeric strings (e.g. `"49.99"`); they are coerced to numbers. **An empty string `""` or `null` is not rejected: it is saved as `0`.** Check for an empty input on the frontend before sending.
 
 `instructor` is taken from the logged-in user, not the request body — do not send it. `slug` and `isVerified` are also server-managed and must not be sent.
 
@@ -403,7 +405,7 @@ Instructor only, and only the course's own instructor. All fields are optional, 
 | `level` | Optional, one of `"beginner"`, `"intermediate"`, `"advanced"`. |
 | `category` | Optional, non-empty string (Category `_id`). |
 
-Same as [API 4](#api-4--create-course): `totalDurationInMinutes` must be read from the actual video file on the frontend (e.g. an `HTMLVideoElement`'s `.duration`), never typed in by the instructor — and only when a new `videoKey` is being sent, since it replaces the course's current value.
+`price` and `totalDurationInMinutes` may also be sent as numeric strings, and an empty string or `null` is saved as `0`. Same as [API 4](#api-4--create-course): `totalDurationInMinutes` must be read from the actual video file on the frontend (e.g. an `HTMLVideoElement`'s `.duration`), never typed in by the instructor — and only when a new `videoKey` is being sent, since it replaces the course's current value.
 
 ### Success response
 
@@ -425,11 +427,13 @@ HTTP `200`
 | --- | --- | --- |
 | 400 | `Validation failed` | Body is empty, a field fails its shape rules, or an undocumented field is sent. |
 | 400 | `Invalid value "<value>" for field "_id"` | `id` is not a valid Mongo ObjectId. |
+| 400 | `Invalid value "<value>" for field "category"` | `category` is not a valid Mongo ObjectId. (An id of a non-existent category is accepted, see [API 4](#api-4--create-course).) |
 | 400 | `"<value>" already exists. Please use a different title` | The new `title` matches another of the instructor's courses. |
 | 401 | *(see auth guide `/me` 401 rows)* | Access-token cookie missing/invalid/expired. |
 | 403 | `You do not have permission to perform this action` | Caller is not an instructor. |
 | 403 | `You do not have permission to access this course` | Caller is not the course's owning instructor. |
 | 404 | `Course not found` | No course exists with that `id`. |
+| 500 | `Something went wrong. Please try again later.` | Unexpected server error. If only deleting the old thumbnail/video from S3 failed, the update is already saved — re-fetch the course before retrying. |
 
 ## API 6 — Delete course
 
@@ -466,10 +470,12 @@ HTTP `200`
 | 400 | `Invalid value "<value>" for field "_id"` | `id` is not a valid Mongo ObjectId. |
 | 400 | `Cannot delete course because it has pending payments` | Stripe is processing a payment for the course, or one just succeeded. |
 | 400 | `Cannot delete course because students are enrolled in it` | One or more students are currently enrolled in the course, or have paid for it. |
-| 502 | `Unable to cancel the course's unfinished payments. Please try again later` | Stripe could not be reached or refused to cancel a payment. The course is not deleted. |
 | 401 | *(see auth guide `/me` 401 rows)* | Access-token cookie missing/invalid/expired. |
+| 403 | `You do not have permission to perform this action` | Caller is not an instructor. |
 | 403 | `You do not have permission to access this course` | Caller is not the course's owning instructor. |
 | 404 | `Course not found` | No course exists with that `id`. |
+| 500 | `Something went wrong. Please try again later.` | Unexpected server error. If only deleting the thumbnail/video from S3 failed, the course is already deleted — re-fetch the list before retrying. |
+| 502 | `Unable to cancel the course's unfinished payments. Please try again later` | Stripe could not be reached or refused to cancel a payment. The course is not deleted. |
 
 ## API 7 — Create payment intent (Student)
 
@@ -481,6 +487,8 @@ Calling this again for the same course while an earlier payment is still `pendin
 
 - **Price unchanged** → the existing `PaymentIntent` is reused and its `clientSecret` is returned again; no new transaction is created.
 - **Price changed** → the old `PaymentIntent` is canceled on Stripe, its transaction is marked `failed`, and a new `PaymentIntent` + pending transaction are created at the current price.
+
+Reuse only works for calls made one after another. Calls made at the same time (a double click, or a React Strict Mode effect running twice) can each create their own `PaymentIntent` and pending transaction, so make sure only one call is running.
 
 Either way, always use the `clientSecret` from the latest response and discard any Stripe Elements instance tied to an earlier, different one.
 
@@ -525,11 +533,12 @@ Because enrollment happens asynchronously, after a successful `confirmPayment()`
 | --- | --- | --- |
 | 401 | *(see auth guide `/me` 401 rows)* | Access-token cookie missing/invalid/expired. |
 | 403 | `You do not have permission to perform this action` | Caller is not a student. |
-| 404 | `Course not found` | Course doesn't exist, or exists but is not verified. |
+| 404 | `Course not found` | Course doesn't exist, exists but is not verified, or was deleted while the checkout was being created. |
+| 404 | `Student not found` | The signed-in student's account no longer exists. |
 | 400 | `Invalid value "<value>" for field "_id"` | `id` is not a valid Mongo ObjectId. |
 | 400 | `You are already enrolled in this course` | Student already has an enrollment for this course. |
 | 400 | `This course's instructor has not completed payment onboarding yet` | Instructor hasn't finished Stripe Connect onboarding. |
-| 500 | `Something went wrong. Please try again later.` | A Stripe API call failed. |
+| 500 | `Something went wrong. Please try again later.` | A Stripe API call failed. This includes a course price below Stripe's minimum charge (US$0.50): free courses (`price: 0`) can be created but cannot be bought. |
 
 ## API 8 — Refund course (Student)
 
@@ -760,6 +769,7 @@ HTTP `200`
 | 401 | *(see auth guide `/me` 401 rows)* | Access-token cookie missing/invalid/expired. |
 | 403 | `You do not have permission to perform this action` | Caller is not a student. |
 | 404 | `You are not enrolled in this course` | Student has no active enrollment in this course. |
+| 404 | `Course details not found` / `Student details not found` / `Instructor details not found` | The enrollment's course, student or instructor no longer exists. |
 
 ## API 12 — List courses
 
@@ -798,7 +808,7 @@ Requires an authenticated session — anonymous callers are rejected with `401`.
 | `rejected` | `isVerified: false` and `verificationRejectionReason` is not `null` |
 | `pendingReview` | `isVerified: false` and `verificationRejectionReason: null` |
 
-All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side.
+Leave unused params out: an empty value (e.g. `search=`) or a repeated param returns `400 Validation failed`. All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side.
 
 `projection` is applied after the join, so it can also name `instructorDetails`/`categoryDetails`. `_id` is always included. `thumbnailUrl` is only present if `thumbnailKey` is projected, and **`videoKey` must be projected** — every item gets a signed `videoUrl`, and without `videoKey` the request fails with `500`.
 
@@ -1048,7 +1058,7 @@ No authentication required — no `accessToken` cookie needed. Always scoped to 
 | `page` | number (≥1) | `1` | |
 | `limit` | number (1–100) | `10` | |
 
-No other query params are accepted (`400 Validation failed` if sent).
+No other query params are accepted (`400 Validation failed` if sent). Leave unused params out: an empty value (e.g. `search=`) or a repeated param returns `400 Validation failed`. The exceptions are the price, rating and duration filters, where an empty value means `0`: `maxPrice=` or `maxDuration=` returns almost no courses.
 
 ### Success response
 
@@ -1122,7 +1132,7 @@ HTTP `200`
 
 `GET /api/v1/courses/:id`
 
-Requires an authenticated session (unlike `GET /`, anonymous callers are rejected with `401`). What's returned depends on the caller's role.
+Requires an authenticated session (like `GET /`, anonymous callers are rejected with `401`). What's returned depends on the caller's role.
 
 ### Role-based behavior (details endpoint)
 

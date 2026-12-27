@@ -10,6 +10,7 @@ Base path: `/api/v1/reviews`
 - Success, validation, and application-error responses use `{ status, message, data }`, the same envelope as the auth APIs. See [`authApiIntegrationGuide.md`](./authApiIntegrationGuide.md) for the full envelope and status-code reference — it applies here unchanged.
 - Strict validation is used: do not send fields that are not documented for that request. Body and query fields are validated separately; an undocumented field in either causes `400 Validation failed`.
 - Requests under `/api` are limited to 5000 per IP per hour.
+- The public endpoints (`GET /`, `GET /:id`) are cached on the server for up to 60 seconds. The cache is cleared when a review, or the course or user shown in it, changes, so changes normally show at once. `GET /course/:courseId` is not cached.
 - A student may leave exactly one review per course, and only for a course they are enrolled in.
 - Creating, updating (rating change), or deleting a review recalculates that course's `averageRating`/`totalReviews` (see the [course guide](./courseApiIntegrationGuide.md)) — re-fetch the course if you're displaying those fields alongside a review action.
 - If a student's course purchase is refunded, any review submitted by that student for the refunded course is automatically deleted and the course's `averageRating`/`totalReviews` are recalculated.
@@ -88,7 +89,7 @@ Only `GET /course/:courseId` (login required) returns the full joined shape belo
 }
 ```
 
-The raw `reviewBy`, `course`, and `instructor` id fields are never returned by these endpoints — they are always replaced by the joined `reviewByDetails`, `courseDetails`, and `instructorDetails` objects. `reviewByDetails`/`instructorDetails` hold the same public user fields as the auth guide's `AuthUser` and never include `password`, `otp`, `otpExpires`, `stripeAccountId`, `stripeOnboardingComplete`, `verificationRejectionReason`, or `lastVerificationRejectedAt`. `courseDetails` does **not** include `thumbnailUrl`/`videoUrl` (only computed on the course endpoints) — fetch `GET /api/v1/courses/:id` separately if you need those.
+The raw `reviewBy`, `course`, and `instructor` id fields are never returned by these endpoints — they are always replaced by the joined `reviewByDetails`, `courseDetails`, and `instructorDetails` objects. `reviewByDetails`/`instructorDetails` hold the same public user fields as the auth guide's `AuthUser` and never include `password`, `otp`, `otpExpires`, `stripeAccountId`, `stripeOnboardingComplete`, `verificationRejectionReason`, or `lastVerificationRejectedAt`. `courseDetails` does **not** include `thumbnailUrl`/`videoUrl` (only computed on the course endpoints) — fetch `GET /api/v1/courses/:id` separately if you need those. Old records may also contain `__v` (an internal version number); ignore it.
 
 ### Public review shape
 
@@ -133,7 +134,7 @@ Student only. `instructor` is derived server-side from the course, not sent by t
 | Field | Rules |
 | --- | --- |
 | `course` | Required, non-empty string (Course `_id`). |
-| `rating` | Required, integer between 1 and 5. |
+| `rating` | Required, integer between 1 and 5 (a numeric string is also accepted). |
 | `feedback` | Required, trimmed, 10–1000 characters. |
 
 ### Success response
@@ -159,6 +160,7 @@ HTTP `201`
 | 403 | `You do not have permission to perform this action` | Caller is not a student. |
 | 403 | `You must be enrolled in this course to review it` | Student is not enrolled in the course. |
 | 400 | `You have already reviewed this course` | Student already left a review for this course. |
+| 400 | `"<student id>" already exists. Please use a different reviewBy` | The same review was submitted twice at the same moment (e.g. a double click). Treat it like the row above, and disable the button while sending. |
 | 400 | `Invalid value "<value>" for field "_id"` | `course` is not a valid Mongo ObjectId. |
 | 404 | `Course not found` | No course exists with that `id`. |
 
@@ -185,7 +187,7 @@ Student only, and only the review's own author. All fields are optional, but at 
 
 | Field | Rules |
 | --- | --- |
-| `rating` | Optional, integer between 1 and 5. |
+| `rating` | Optional, integer between 1 and 5 (a numeric string is also accepted). |
 | `feedback` | Optional, trimmed, 10–1000 characters. |
 
 ### Success response
@@ -235,11 +237,13 @@ Behavior differs by role:
 | --- | --- | --- | --- |
 | `rating` | number (1–5) | — | Filter by exact rating. |
 | `search` | string | — | Case-insensitive search against `feedback`. |
-| `projection` | string | — | Comma-separated Mongo field projection. |
+| `projection` | string | — | Comma-separated Mongo field projection, applied as in [API 5](#api-5--list-reviews). |
 | `page` | number (≥1) | `1` | |
 | `limit` | number (1–100) | `10` | |
 | `sortBy` | string | `createdAt` | |
 | `sortOrder` | `"asc" \| "desc"` | `desc` | |
+
+Leave unused params out: an empty value (e.g. `search=`) or a repeated param returns `400 Validation failed`.
 
 ### Success response — Student
 
@@ -359,7 +363,7 @@ Public. Returns a paginated, sortable, searchable, filterable list of reviews, i
 | `sortBy` | string | `createdAt` | |
 | `sortOrder` | `"asc" \| "desc"` | `desc` | |
 
-All params are optional and sent as query-string values (strings); `page`/`limit`/`rating` are coerced to numbers server-side. `course`, `instructor` and `reviewBy` must be valid ObjectIds — a malformed value returns `500`. `projection` is applied after the joins (`_id` is always included).
+Leave unused params out: an empty value (e.g. `search=`) or a repeated param returns `400 Validation failed`. All params are optional and sent as query-string values (strings); `page`/`limit`/`rating` are coerced to numbers server-side. `course`, `instructor` and `reviewBy` must be valid ObjectIds — a malformed value returns `500`. `projection` is applied after the joins: each item holds only the requested fields plus `_id`. A projected part of a joined user (e.g. `reviewByDetails.fullName`) also gets `avatar`, which is `null` unless `reviewByDetails.avatarKey` is projected too.
 
 ### Success response
 

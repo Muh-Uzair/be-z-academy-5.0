@@ -6,7 +6,12 @@ import { Pagination } from "./userResponseTypes";
 
 // The joined student/instructor: the same public user fields as AuthUser
 // (stripeOnboardingComplete is never included here).
-export type EnrollmentUserSummary = Omit<AuthUser, "stripeOnboardingComplete">;
+// __v (an internal version number) is normally absent. Only old records may
+// still contain it; ignore it.
+export interface EnrollmentUserSummary
+  extends Omit<AuthUser, "stripeOnboardingComplete"> {
+  __v?: number;
+}
 
 export interface EnrollmentCourseSummary {
   _id: string;
@@ -29,6 +34,7 @@ export interface EnrollmentCourseSummary {
   slug: string;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
 export interface EnrollmentTransactionSummary {
@@ -50,6 +56,7 @@ export interface EnrollmentTransactionSummary {
   instructorRevenue: number;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
 export interface Enrollment {
@@ -68,6 +75,7 @@ export interface Enrollment {
   certificateIssuedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
 // Query parameters for API 1. For a student, continueWatching=true returns
@@ -90,6 +98,8 @@ export interface GetEnrollmentsQueryParams {
 
 // API 1: GET /api/v1/enrollments
 // Response: { status, message, data: { enrollments, pagination } }
+// If the request uses `projection`, the enrollments hold only the requested fields
+// plus _id and courseDetails.thumbnailUrl; every other field is missing (see the guide).
 export interface GetEnrollmentsResponseData {
   enrollments: Enrollment[];
   pagination: Pagination;
@@ -140,6 +150,7 @@ export interface RawEnrollment {
   certificateIssuedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  __v?: number;
 }
 
 export interface UpdateEnrollmentProgressResponseData {

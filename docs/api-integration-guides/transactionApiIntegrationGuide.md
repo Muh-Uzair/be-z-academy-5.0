@@ -93,13 +93,13 @@ Every transaction object returned by these APIs looks like:
 }
 ```
 
-The raw `student`, `course`, and `instructor` id fields are never returned directly — they are always replaced by the joined `studentDetails`, `courseDetails`, and `instructorDetails` objects. `studentDetails`/`instructorDetails` hold the same public user fields as the auth guide's `AuthUser` and never include `password`, `otp`, `otpExpires`, `stripeAccountId`, `stripeOnboardingComplete`, `verificationRejectionReason`, or `lastVerificationRejectedAt`. `courseDetails` is the full course record (its own `instructor`/`category` stay raw ids).
+The raw `student`, `course`, and `instructor` id fields are never returned directly — they are always replaced by the joined `studentDetails`, `courseDetails`, and `instructorDetails` objects. `studentDetails`/`instructorDetails` hold the same public user fields as the auth guide's `AuthUser` and never include `password`, `otp`, `otpExpires`, `stripeAccountId`, `stripeOnboardingComplete`, `verificationRejectionReason`, or `lastVerificationRejectedAt`. `courseDetails` is the full course record (its own `instructor`/`category` stay raw ids). Old records may also contain `__v` (an internal version number); ignore it.
 
 `isCourseDeleted` is a boolean indicating whether the course tied to this transaction was deleted. When `isCourseDeleted: true`, `courseDetails` contains the frozen snapshot of the course metadata at the time of deletion, ensuring the transaction remains fully readable without breaking client rendering.
 
 `courseDetails` does **not** include `thumbnailUrl` or `videoUrl` (those are only computed on the course endpoints themselves) — fetch `GET /api/v1/courses/:id` separately if you need to display the course's thumbnail or video.
 
-`paymentStatus` is one of `"pending"`, `"paid"`, `"failed"`, `"refund_processing"`, `"refunded"`. `"refund_processing"` is a brief transient state set the moment a refund request is claimed, just before Stripe is called — the same request flips it to `"refunded"` as soon as Stripe accepts the refund (or back to `"paid"` if the Stripe call itself failed). A `"pending"` transaction is set to `"failed"` when the payment fails, or when the student starts a new checkout after the course price changed.
+`paymentStatus` is one of `"pending"`, `"paid"`, `"failed"`, `"refund_processing"`, `"refunded"`. `"refund_processing"` is a brief transient state set the moment a refund request is claimed, just before Stripe is called — the same request flips it to `"refunded"` as soon as Stripe accepts the refund (or back to `"paid"` if the Stripe call itself failed). A `"pending"` transaction is set to `"failed"` when the payment fails, when the student starts a new checkout after the course price changed, or when the instructor deletes the course before the payment is completed.
 
 ## API 1 — List transactions
 
@@ -112,7 +112,7 @@ Returns a paginated, sortable, searchable, filterable list of transactions, scop
 | Param | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `student` | string | — | Filter by student `_id`. |
-| `course` | string | — | Filter by course `_id`. |
+| `course` | string | — | Filter by course `_id`. Does not find transactions of a deleted course (`isCourseDeleted: true`). |
 | `instructor` | string | — | Filter by instructor `_id`. |
 | `paymentStatus` | `"pending" \| "paid" \| "failed" \| "refund_processing" \| "refunded"` | — | Filter by payment status. |
 | `search` | string | — | Case-insensitive search against `transactionId`. |
@@ -122,7 +122,7 @@ Returns a paginated, sortable, searchable, filterable list of transactions, scop
 | `sortBy` | string | `createdAt` | |
 | `sortOrder` | `"asc" \| "desc"` | `desc` | |
 
-All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side. `student`, `course` and `instructor` must be valid ObjectIds — a malformed value returns `500`. `projection` is applied after the joins (`_id` is always included).
+Leave unused params out: an empty value (e.g. `search=`) or a repeated param returns `400 Validation failed`. All params are optional and sent as query-string values (strings); `page`/`limit` are coerced to numbers server-side. `student`, `course` and `instructor` must be valid ObjectIds — a malformed value returns `500`. `projection` is applied after the joins: each item holds only the requested fields plus `_id`. A projected part of a joined user (e.g. `studentDetails.fullName`) also gets `avatar`, which is `null` unless `studentDetails.avatarKey` is projected too.
 
 ### Success response
 

@@ -1,3 +1,6 @@
+// This file is intentionally framework-independent. Copy it directly into a
+// frontend project; it has no backend imports and represents JSON values only.
+
 import { SuccessApiResponse, ApiErrorResponse } from "./authResponseTypes";
 
 // API 1: GET /api/v1/stats

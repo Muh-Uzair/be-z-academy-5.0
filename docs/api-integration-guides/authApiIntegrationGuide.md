@@ -11,12 +11,14 @@ Base path: `/api/v1/auth`
 - Successful sign-in and token rotation set HTTP-only cookies. The tokens are **not** available in the JSON response and JavaScript cannot read them.
 - Send cookie-based requests with credentials enabled. For example, with `fetch`, use `credentials: "include"`; with Axios, use `withCredentials: true`.
 - Access tokens last 7 days. Refresh tokens last 30 days. Cookies use `SameSite=Strict`; `Secure` is enabled in production.
-- The backend currently has no CORS middleware. If the frontend and backend use different origins, backend CORS support must be configured before browser requests can work.
+- CORS: every origin is currently allowed, with credentials. This is temporary and will be restricted to an allowlist before production.
+- Because the cookies are `SameSite=Strict`, sign-in only works in a browser when the frontend and backend are on the **same site**: two ports on `localhost`, or two subdomains of one domain (`app.example.com` and `api.example.com`). On different sites (for example two separate `*.vercel.app` hosts) sign-in returns `200`, but the browser does not keep or send the cookies, so every protected request returns `401`.
 - Requests under `/api` are limited to 5000 per IP per hour.
 - Strict validation is used: do not send fields that are not documented for that request body.
-- JSON request bodies are limited to 10 KB. Send compact, valid JSON only.
-- Request strings are sanitized for XSS before validation. Keys containing MongoDB query characters are also sanitized.
-- Send emails without surrounding spaces; an email with spaces fails validation. Letter case does not matter: emails are lowercased both when stored and when looked up, so `John@Example.com` and `john@example.com` refer to the same account.
+- JSON request bodies are limited to 10 KB. A larger body, or malformed JSON, returns `500 Something went wrong. Please try again later.` (not `413`/`400`).
+- Every string in a request body is changed before validation: surrounding spaces are removed and each `<` becomes `&lt;`. This includes passwords, at sign-up and at sign-in alike. Responses return the stored text, so a name saved as `A <b>` comes back as `A &lt;b>`. Query-string values are not changed.
+- Body keys that start with `$` or contain a `.` are removed.
+- Emails may have surrounding spaces (they are removed). Letter case does not matter: emails are lowercased both when stored and when looked up, so `John@Example.com` and `john@example.com` refer to the same account.
 
 ## Shared response format
 
@@ -49,9 +51,11 @@ Validation failures always use status `400`, `status: "fail"`, and provide an ar
 }
 ```
 
+`field` is an empty string `""` when the error is about the whole request rather than one field: an undocumented field (`Unrecognized key: "x"`), a missing body, or an update with no fields. Show those as a general form error.
+
 ### Other application errors
 
-Known errors return `status: "fail"` for 4xx status codes. Unexpected server errors return `status: "error"` with HTTP 500. Unless specified in an endpoint below, error `data` is `null`.
+Known errors return `status: "fail"` for 4xx status codes. Server errors return `status: "error"` with HTTP 500, or 502 when an outside service (email, Stripe) failed. Unless specified in an endpoint below, error `data` is `null`.
 
 ```json
 {
@@ -82,7 +86,8 @@ type ErrorResponse = {
 | 403 | `fail` | User is authenticated/identified but is not allowed to take this action, or has not completed verification. | Show `message`. Do not retry automatically. For pending instructors, show the approval-pending state. |
 | 404 | `fail` | User cannot be found, role cannot be determined, or the requested route does not exist. | Show `message`; for current-user requests, clear authenticated UI state. |
 | 429 | Not guaranteed | More than 5000 `/api` requests were made from the same IP in one hour. | Read the response defensively as text or JSON, show `Too many requests from this IP, please try again in an hour!`, and stop automatic retries. |
-| 500 | `error` | Unexpected backend error. | Show a generic retry message. The backend returns `Something went wrong. Please try again later.` and does not expose internal details. This can occur for database, cache, token, or email-service failures. |
+| 500 | `error` | Unexpected backend error. | Show a generic retry message. The message is `Something went wrong. Please try again later.`, except on student sign-up, resend OTP, forget password and the admin's user verification, where it is `Transaction failed during <step>: <technical reason>`, and on the course refund API, which has its own `Unable to process refund...` messages. |
+| 502 | `error` | An outside service failed: the email could not be sent (`Transaction failed during <step>: Failed to send <email type>: <reason>`), or Stripe could not cancel payments while deleting a course. | Show a generic retry message. Nothing was saved for email failures, so the same request can be sent again. |
 
 ### Validation errors
 
@@ -121,7 +126,7 @@ if (!response.ok) {
 - After sign-in returns `Your account is pending Admin approval`, show a pending-approval screen; an instructor cannot sign in until an admin verifies the account.
 - If `/me` returns 401, treat the browser session as expired and return the user to sign-in.
 - If `/rotate-token` returns 401, do not retry token rotation; clear the session and sign in again.
-- Do not display server errors using only the HTTP status. Always display the backend's `message`, because it contains the specific cause the user can act on.
+- For 4xx errors, always display the backend's `message`, because it contains the specific cause the user can act on. Do not display messages that start with `Transaction failed during` (500/502): they contain technical details.
 
 ## API 1 — Verify student OTP
 
@@ -190,7 +195,7 @@ This route is available only for an existing student. No login cookie is needed.
 1. Finds the user and confirms it is a student.
 2. Rejects already verified accounts.
 3. Replaces any existing OTP with a new six-digit OTP that expires after 10 minutes.
-4. Sends the new OTP to the user's email.
+4. Sends the new OTP to the user's email. If the email cannot be sent, the new OTP is not saved and the previous one stays valid.
 
 ### Success response
 
@@ -213,6 +218,8 @@ HTTP `200`
 | 403 | `You do not have permission to perform this action` | The email belongs to a non-student user. |
 | 404 | `Could not determine user role for authorization` | No account exists for the email before authorization runs. |
 | 404 | `User not found` | User cannot be found during OTP processing. |
+| 500 | `Transaction failed during <step>: <reason>` | Unexpected server or database error. |
+| 502 | `Transaction failed during sending the replacement OTP email: Failed to send OTP email: <reason>` | The email could not be sent. |
 
 ## API 3 — Get current user
 
@@ -319,7 +326,7 @@ Creates a student or instructor account. The `role` determines which request bod
 
 1. The email must not already belong to a user.
 2. The password is hashed before storage.
-3. Student: a six-digit OTP is created, expires after 10 minutes, and is emailed to the student. The student must verify it before signing in.
+3. Student: a six-digit OTP is created, expires after 10 minutes, and is emailed to the student. The student must verify it before signing in. If the email cannot be sent, the account is not created, so the student can sign up again with the same email.
 4. Instructor: no OTP is created. The account remains unverified until an admin approves it.
 
 ### Success response 1 — student
@@ -352,8 +359,10 @@ HTTP `201`
 | --- | --- | --- |
 | 400 | `Validation failed` | Body is missing, invalid, or contains an extra field. |
 | 400 | `Email already in use` | Email already belongs to a user. |
-| 400 | `"<email>" already exists. Please use a different email` | A duplicate-email race reaches the database unique constraint. |
-| 500 | `Something went wrong. Please try again later.` | Unexpected server, database, or email delivery error. |
+| 400 | `"<email>" already exists. Please use a different email` | Instructor: two sign-ups with the same email at the same moment. |
+| 500 | `Something went wrong. Please try again later.` | Unexpected server or database error. |
+| 500 | `Transaction failed during <step>: <reason>` | Student: unexpected server or database error while creating the account, or two sign-ups with the same email at the same moment (one succeeds; sending the other again returns `400 Email already in use`). |
+| 502 | `Transaction failed during sending the signup verification OTP email: Failed to send OTP email: <reason>` | Student: the OTP email could not be sent. |
 
 ## API 5 — Sign in
 
@@ -433,7 +442,7 @@ Sends a six-digit OTP to an existing user's email so they can reset their passwo
 
 1. Finds the user by email.
 2. Generates a new six-digit OTP, overwriting any existing OTP, that expires after 10 minutes.
-3. Sends the OTP to the user's email.
+3. Sends the OTP to the user's email. If the email cannot be sent, the new OTP is not saved.
 
 ### Success response
 
@@ -453,6 +462,8 @@ HTTP `200`
 | --- | --- | --- |
 | 400 | `Validation failed` | Email is invalid or an extra field is sent. |
 | 404 | `User not found` | No account exists for the email. |
+| 500 | `Transaction failed during <step>: <reason>` | Unexpected server or database error. |
+| 502 | `Transaction failed during sending the password-reset OTP email: Failed to send OTP email: <reason>` | The email could not be sent. |
 
 ## API 7 — Reset password
 
