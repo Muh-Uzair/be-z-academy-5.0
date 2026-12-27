@@ -782,7 +782,7 @@ Requires an authenticated session — anonymous callers are rejected with `401`.
 | `verificationRejectionReason` | `"null"` | — | Literal string `"null"` — filters to courses where this field IS null. |
 | `status` | `"verified" \| "rejected" \| "pendingReview"` | — | Filter by derived review status (see below). Combines with `isVerified`/`verificationRejectionReason` via AND if sent together. |
 | `page` | number (≥1) | `1` | |
-| `limit` | number (≥1) | `10` | |
+| `limit` | number (1–100) | `10` | |
 | `sortBy` | string | `createdAt` | |
 | `sortOrder` | `"asc" \| "desc"` | `desc` | |
 
@@ -862,7 +862,7 @@ Identical to [API 12](#api-12--list-courses):
 | `verificationRejectionReason` | `"null"` | — | Filters to courses where this field IS null. |
 | `status` | `"verified" \| "rejected" \| "pendingReview"` | — | Filter by derived review status. |
 | `page` | number (≥1) | `1` | |
-| `limit` | number (≥1) | `10` | |
+| `limit` | number (1–100) | `10` | |
 | `sortBy` | string | `createdAt` | |
 | `sortOrder` | `"asc" \| "desc"` | `desc` | |
 
@@ -937,7 +937,7 @@ Identical to [API 12](#api-12--list-courses):
 | `verificationRejectionReason` | `"null"` | — | Filters to courses where this field IS null. |
 | `status` | `"verified" \| "rejected" \| "pendingReview"` | — | Filter by derived review status. |
 | `page` | number (≥1) | `1` | |
-| `limit` | number (≥1) | `10` | |
+| `limit` | number (1–100) | `10` | |
 | `sortBy` | string | `createdAt` | |
 | `sortOrder` | `"asc" \| "desc"` | `desc` | |
 
@@ -1042,7 +1042,7 @@ No authentication required — no `accessToken` cookie needed. Always scoped to 
 | `sortBy` | string | `createdAt` | Field to sort the results by (e.g., `price`, `averageRating`). |
 | `sortOrder` | `"asc" \| "desc"` | `desc` | Sort direction. |
 | `page` | number (≥1) | `1` | |
-| `limit` | number (≥1) | `10` | |
+| `limit` | number (1–100) | `10` | |
 
 No other query params are accepted (`400 Validation failed` if sent).
 

@@ -263,7 +263,7 @@ Public. Returns a paginated, sortable, searchable list of categories.
 | `search` | string | — | Case-insensitive search against `name`. |
 | `projection` | string | — | Comma-separated Mongo field projection. |
 | `page` | number (≥1) | `1` | |
-| `limit` | number (≥1) | `10` | |
+| `limit` | number (1–100) | `10` | |
 | `sortBy` | string | `createdAt` | |
 | `sortOrder` | `"asc" \| "desc"` | `desc` | |
 

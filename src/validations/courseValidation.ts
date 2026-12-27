@@ -7,6 +7,7 @@ import {
   COURSE_DESCRIPTION_MAX_LENGTH,
   COURSE_VERIFICATION_REJECTION_REASON_MAX_LENGTH,
 } from "../constants/courseConstant";
+import { MAX_PAGE_LIMIT } from "../constants/globalConstants";
 
 export const courseIdParamsSchema = z
   .object({
@@ -155,7 +156,7 @@ export const getCoursesQuerySchema = z
       })
       .optional(),
     page: z.coerce.number().int().min(1).default(1),
-    limit: z.coerce.number().int().min(1).default(10),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(10),
     sortBy: z.string().trim().min(1).default("createdAt"),
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
   })
@@ -177,6 +178,6 @@ export const getPublicCoursesQuerySchema = z
     sortBy: z.string().trim().min(1).default("createdAt"),
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
     page: z.coerce.number().int().min(1).default(1),
-    limit: z.coerce.number().int().min(1).default(10),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(10),
   })
   .strict();

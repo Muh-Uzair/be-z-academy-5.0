@@ -135,7 +135,7 @@ Returns a paginated, sortable, filterable list of enrollments, scoped by the cal
 | `certificateIssued` | `"true" \| "false"` | — | Filter by certificate-issued state. |
 | `projection` | string | — | Comma-separated Mongo field projection, applied after the joins. Must include `courseDetails` (or a `courseDetails.*` path), otherwise the request fails with `500`. |
 | `page` | number (≥1) | `1` | |
-| `limit` | number (≥1) | `10` | |
+| `limit` | number (1–100) | `10` | |
 | `sortBy` | string | — | Without `sortBy`, results are sorted newest `createdAt` first — or, with `continueWatching=true`, `mostRecentlySeen` first, then most recently updated. |
 | `sortOrder` | `"asc" \| "desc"` | `desc` | Only applies together with `sortBy`. |
 

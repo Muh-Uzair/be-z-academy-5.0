@@ -10,6 +10,7 @@ import {
   USER_YEARS_OF_EXPERIENCE_MAX,
   ALLOWED_AVATAR_FILE_TYPES,
 } from "../constants/userConstant";
+import { MAX_PAGE_LIMIT } from "../constants/globalConstants";
 
 export const userIdParamsSchema = z
   .object({
@@ -50,7 +51,7 @@ export const getInstructorsQuerySchema = z
     search: z.string().trim().min(1).optional(),
     projection: z.string().trim().min(1).optional(),
     page: z.coerce.number().int().min(1).default(1),
-    limit: z.coerce.number().int().min(1).default(10),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(10),
     sortBy: z.string().trim().min(1).default("createdAt"),
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
   })
@@ -61,7 +62,7 @@ export const getStudentsQuerySchema = z
     search: z.string().trim().min(1).optional(),
     projection: z.string().trim().min(1).optional(),
     page: z.coerce.number().int().min(1).default(1),
-    limit: z.coerce.number().int().min(1).default(10),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(10),
     sortBy: z.string().trim().min(1).default("createdAt"),
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
   })

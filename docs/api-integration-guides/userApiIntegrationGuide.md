@@ -415,7 +415,7 @@ Admin or Instructor. Returns a paginated, searchable list of student accounts, s
 | `search`     | string            | —           | Case-insensitive search across `fullName` and `email`.          |
 | `projection` | string            | —           | Comma-separated Mongo field projection (e.g. `fullName,email`). |
 | `page`       | number (≥1)       | `1`         |                                                                 |
-| `limit`      | number (≥1)       | `10`        |                                                                 |
+| `limit`      | number (1–100)    | `10`        |                                                                 |
 | `sortBy`     | string            | `createdAt` |                                                                 |
 | `sortOrder`  | `"asc" \| "desc"` | `desc`      |                                                                 |
 
@@ -481,7 +481,7 @@ Admin or Student. Returns a paginated, filterable, searchable list of instructor
 | `search`     | string              | —           | Case-insensitive search across `fullName` and `email`.          |
 | `projection` | string              | —           | Comma-separated Mongo field projection (e.g. `fullName,email`). |
 | `page`       | number (≥1)         | `1`         |                                                                 |
-| `limit`      | number (≥1)         | `10`        |                                                                 |
+| `limit`      | number (1–100)      | `10`        |                                                                 |
 | `sortBy`     | string              | `createdAt` |                                                                 |
 | `sortOrder`  | `"asc" \| "desc"`   | `desc`      |                                                                 |
 
@@ -546,7 +546,7 @@ Public (No auth required). Returns a paginated, searchable list of verified inst
 | `search`     | string              | —           | Case-insensitive search across `fullName` and `email`.          |
 | `projection` | string              | —           | Comma-separated Mongo field projection (e.g. `fullName,email`). |
 | `page`       | number (≥1)         | `1`         |                                                                 |
-| `limit`      | number (≥1)         | `10`        |                                                                 |
+| `limit`      | number (1–100)      | `10`        |                                                                 |
 | `sortBy`     | string              | `createdAt` |                                                                 |
 | `sortOrder`  | `"asc" \| "desc"`   | `desc`      |                                                                 |
 

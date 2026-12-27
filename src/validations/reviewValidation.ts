@@ -5,6 +5,7 @@ import {
   REVIEW_FEEDBACK_MIN_LENGTH,
   REVIEW_FEEDBACK_MAX_LENGTH,
 } from "../constants/reviewConstant";
+import { MAX_PAGE_LIMIT } from "../constants/globalConstants";
 
 export const reviewIdParamsSchema = z
   .object({
@@ -73,7 +74,7 @@ export const getReviewsByCourseQuerySchema = z
     search: z.string().trim().min(1).optional(),
     projection: z.string().trim().min(1).optional(),
     page: z.coerce.number().int().min(1).default(1),
-    limit: z.coerce.number().int().min(1).default(10),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(10),
     sortBy: z.string().trim().min(1).default("createdAt"),
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
   })
@@ -93,7 +94,7 @@ export const getReviewsQuerySchema = z
     search: z.string().trim().min(1).optional(),
     projection: z.string().trim().min(1).optional(),
     page: z.coerce.number().int().min(1).default(1),
-    limit: z.coerce.number().int().min(1).default(10),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(10),
     sortBy: z.string().trim().min(1).default("createdAt"),
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
   })
